@@ -4,7 +4,7 @@ The web app as an installed app, with a one-row Home screen widget: one button p
 
 ## Install
 
-1. On the phone, download `habitcheck.apk` from the [latest release](https://github.com/Lebapppsy/Habitcheck/releases/latest) and open it. Android asks once to allow installing from the browser.
+1. On the phone, download [habitcheck.apk](https://lebapppsy.github.io/Habitcheck/android/habitcheck.apk) and open it. Android asks once to allow installing from the browser.
 2. In the browser that already has your habits, tap "Saved to GitHub", then "Connect another device or browser", then "Share link", and pick Habitcheck. Type the code the browser shows.
 3. Press and hold an empty place on the Home screen, choose Widgets, then Habitcheck, and drag "Today's habits" to a free row. Stretch it to the full width if needed.
 
@@ -22,4 +22,4 @@ Needs JDK 17 or newer and the Android SDK (`ANDROID_HOME`).
     cd android
     ./gradlew testDebugUnitTest lintDebug assembleDebug
 
-For a release, raise `versionCode` and `versionName` in `app/build.gradle.kts`, then run `./gradlew assembleRelease` with `HABITCHECK_KEYSTORE` (the path of the key file) and `HABITCHECK_KEYSTORE_PASSWORD` set. Every version must be signed with the same key, or phones refuse to update the installed app. The key is not in this repository.
+For a release, raise `versionCode` and `versionName` in `app/build.gradle.kts`, then run `./gradlew assembleRelease` with `HABITCHECK_KEYSTORE` (the path of the key file) and `HABITCHECK_KEYSTORE_PASSWORD` set. Every version must be signed with the same key, or phones refuse to update the installed app. Copy the result from `app/build/outputs/apk/release/` to `android/habitcheck.apk`. The key is not in this repository.
