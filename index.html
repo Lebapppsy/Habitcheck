@@ -208,7 +208,8 @@ dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 #backup-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
 #join-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
 .wide { width: 100%; margin-top: 10px; }
-#pair-code { display: block; margin-top: 8px; font-size: 30px; line-height: 1.2; letter-spacing: .06em; }
+#pair-address { overflow-wrap: anywhere; }
+#pair-code { display: block; margin: 12px 0; text-align: center; font-size: 28px; line-height: 1.2; letter-spacing: .06em; }
 #join-code { font-size: 22px; letter-spacing: .06em; text-transform: uppercase; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog label { display: block; margin: 16px 0 6px; font-weight: 600; }
@@ -241,6 +242,7 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   </div>
   <button class="btn" id="to-today" hidden>Back to today</button>
   <div id="habits"></div>
+  <button class="btn wide to-join" id="start" hidden>Connect with a code from another device</button>
 </main>
 <nav id="bar"><div>
   <button class="btn main" id="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add habit</button>
@@ -269,10 +271,11 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 <dialog id="backup" aria-labelledby="backup-title">
   <h2 id="backup-title">Backup to GitHub</h2>
   <form id="setup">
-    <p class="soft">Saves every change to a private repository that only you can see. You set this up once. To add another device later, use "Connect another device" here on this one.</p>
+    <p class="soft">Saves every change to a private repository that only you can see. You set this up once. If another device is set up already, choose "Connect another device" there and use its code here.</p>
+    <button type="button" class="btn wide to-join">Connect with a code</button>
     <ol>
       <li><a href="https://github.com/new?name=habitcheck-data&amp;visibility=private" target="_blank" rel="noopener">Create a private repository</a> named habitcheck-data. Skip this if you already have it.</li>
-      <li><a href="https://github.com/settings/personal-access-tokens/new?name=Habitcheck&amp;description=Saves+my+habits&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">Create a token</a>. Under "Repository access", choose "Only select repositories" and pick habitcheck-data.</li>
+      <li><a href="https://github.com/settings/personal-access-tokens/new?name=Habitcheck&amp;description=Saves+my+habits&amp;expires_in=none&amp;contents=write&amp;gists=write" target="_blank" rel="noopener">Create a token</a>. Under "Repository access", choose "Only select repositories" and pick habitcheck-data.</li>
       <li>Paste the token here. It stays on this device and is only sent to GitHub.</li>
     </ol>
     <label for="repo">Repository</label>
@@ -288,13 +291,20 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
     <div class="actions"><button class="btn" id="backup-close">Close</button><button class="btn main" id="backup-retry">Save now</button></div>
     <button class="btn wide" id="pair">Connect another device or browser</button>
     <div id="pair-steps" hidden>
-      <ol>
-        <li>Send this link to your other device, or paste it into your other browser.
-          <span class="actions"><button class="btn" id="pair-share">Share link</button><button class="btn" id="pair-copy">Copy link</button></span>
-          <input id="pair-link" readonly aria-label="Link" hidden></li>
-        <li>Open it there and type this code. Don't send the code along with the link.
-          <strong id="pair-code"></strong></li>
+      <ol id="pair-short">
+        <li>On the other device, open <b id="pair-address"></b> exactly as written, with the capital letter.</li>
+        <li>Tap "Connect with a code" and type the code below. Keep this open until it's connected.</li>
       </ol>
+      <div id="pair-long">
+        <ol>
+          <li>Send this link to your other device, or paste it into your other browser.
+            <span class="actions"><button class="btn" id="pair-share">Share link</button><button class="btn" id="pair-copy">Copy link</button></span>
+            <input id="pair-link" readonly aria-label="Link" hidden></li>
+          <li>Open it there and type the code below. Don't send the code along with the link.</li>
+        </ol>
+        <p class="soft">Want to skip the link? Open your <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub tokens</a>, edit the Habitcheck token, and under account permissions set "Gists" to "Read and write". Then come back and try again.</p>
+      </div>
+      <strong id="pair-code"></strong>
     </div>
     <button class="btn wide" id="disconnect">Disconnect</button>
   </div>
@@ -302,9 +312,9 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 <dialog id="join" aria-labelledby="join-title">
   <h2 id="join-title">Connect this device</h2>
   <form id="join-form">
-    <p class="soft">Your habits will show up here and stay in sync. Type the code shown on your other device.</p>
+    <p class="soft">Your habits will show up here and stay in sync. Type the code shown on your other device. Spaces don't matter.</p>
     <label for="join-code">Code</label>
-    <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+    <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20">
     <p id="join-error" role="alert"></p>
     <div class="actions"><button type="button" class="btn" id="join-cancel">Cancel</button><button class="btn main">Connect</button></div>
   </form>
@@ -871,16 +881,19 @@ function merge(before, mine, theirs) {
   return result;
 }
 
-async function github(path, options = {}, who = account) {
-  let response;
+async function api(path, options = {}, token) {
   try {
-    response = await fetch(`https://api.github.com/repos/${who.repo}${path}`, {
+    return await fetch(`https://api.github.com${path}`, {
       cache: 'no-store', ...options,
-      headers: { Authorization: `Bearer ${who.token}`, Accept: 'application/vnd.github+json', ...options.headers },
+      headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) },
     });
   } catch {
     throw Object.assign(Error('No connection. Your changes are safe on this device and will be sent later.'), { offline: true });
   }
+}
+
+async function github(path, options, who = account) {
+  const response = await api(`/repos/${who.repo}${path}`, options, who.token);
   if (response.status === 401) throw Error('GitHub did not accept the token. It may have expired. Create a new one and connect again.');
   if (response.status === 403 || response.status === 429) throw Error('GitHub refused the request. Check that the token can read and write "Contents", or wait a few minutes.');
   return response;
@@ -966,6 +979,8 @@ function drawBackup() {
   const button = $('backup-status');
   button.className = kind;
   if (button.lastElementChild.textContent !== state) button.lastElementChild.textContent = state;
+  $('start').hidden = !!account || !!habits.length || !owner;
+  for (const button of $('setup').querySelectorAll('.to-join')) button.hidden = !owner;
   $('setup').hidden = !!account;
   $('connected').hidden = !account;
   if (account) {
@@ -976,8 +991,6 @@ function drawBackup() {
 
 $('backup-status').addEventListener('click', () => {
   $('backup-error').textContent = '';
-  // On GitHub Pages the address already says whose repository it is.
-  const owner = location.hostname.match(/^(.+)\.github\.io$/)?.[1];
   if (!$('repo').value && owner) $('repo').value = `${owner}/habitcheck-data`;
   drawBackup();
   $('backup').showModal();
@@ -1037,9 +1050,12 @@ $('setup').addEventListener('submit', event => submitConnect(event, $('backup'),
   return { repo, token };
 }));
 
-/* Connecting another device. The link carries the connection encrypted with a
-   code that is only shown on screen, so the link alone is useless to others.
-   Everything after # stays in the browser and is never sent to a server. */
+/* Connecting another device. The connection is encrypted with a code that is
+   only shown on screen. To keep things short to type, the encrypted text waits
+   for the other device in a public gist, which is deleted once it is used, when
+   the code is closed, or after 10 minutes. 12 letters of code (60 bits) keep a
+   copy of it useless to anyone else. Without permission for gists, the text
+   travels in a link instead, after the #, which is never sent to a server. */
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 async function keyFrom(code, salt) {
   const secret = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
@@ -1061,13 +1077,57 @@ async function unseal(text, code) {
   }
 }
 
+const GIST = 'habitcheck-connect.txt', GIST_LIFE = 10 * 60000;
+let gist = store.get(`${KEY}-gist`); // { id, made } of the waiting gist
+let gistTimer;
+async function removeGist() {
+  if (!gist || !account) return;
+  clearTimeout(gistTimer);
+  const { id } = gist;
+  try {
+    const response = await api(`/gists/${id}`, { method: 'DELETE' }, account.token);
+    // 404: the other device has deleted it already. Otherwise it is tried again later.
+    if ((response.ok || response.status === 404) && gist?.id === id) store.set(`${KEY}-gist`, gist = null);
+  } catch {}
+}
+async function postGist(content) {
+  await removeGist();
+  try {
+    const body = JSON.stringify({ public: true, description: 'Temporary encrypted Habitcheck connection. Deletes itself.', files: { [GIST]: { content } } });
+    const response = await api('/gists', { method: 'POST', body }, account.token);
+    if (!response.ok) return false;
+    store.set(`${KEY}-gist`, gist = { id: (await response.json()).id, made: Date.now() });
+    gistTimer = setTimeout(() => { $('backup').close(); removeGist(); }, GIST_LIFE);
+    return true;
+  } catch { return false; }
+}
+/* On GitHub Pages the address says whose gists to look in. */
+const owner = location.hostname.match(/^(.+)\.github\.io$/)?.[1];
+async function findGist(code) {
+  const list = await api(`/users/${owner}/gists?per_page=10`);
+  if (list.status === 403 || list.status === 429) throw Error('GitHub is limiting requests from your network. Try again in an hour.');
+  const waiting = list.ok ? (await list.json()).filter(g => g.files[GIST]).slice(0, 3) : [];
+  for (const { id } of waiting) {
+    const response = await api(`/gists/${id}`);
+    if (!response.ok) continue;
+    const who = await unseal((await response.json()).files[GIST].content, code).catch(() => null);
+    if (who) return { who, id };
+  }
+  throw Error(waiting.length ? 'This code is not right. Check it on your other device.'
+    : 'No code is waiting. Keep the code open on your other device, wait a minute and try again.');
+}
+
 let pairLink = '';
 $('pair').addEventListener('click', async () => {
   $('pair').disabled = true;
   // 32 letters divide 256 evenly, so every letter is equally likely.
-  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), n => LETTERS[n % 32]).join('');
-  pairLink = `${location.origin}${location.pathname}#connect-${await seal(account, code)}`;
-  $('pair-code').textContent = `${code.slice(0, 4)} ${code.slice(4)}`;
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => LETTERS[n % 32]).join('');
+  const sealed = await seal(account, code), short = await postGist(sealed);
+  pairLink = `${location.origin}${location.pathname}#connect-${sealed}`;
+  $('pair-code').textContent = code.match(/.{4}/g).join(' ');
+  $('pair-address').textContent = location.host + location.pathname;
+  $('pair-short').hidden = !short;
+  $('pair-long').hidden = short;
   $('pair-steps').hidden = false;
   $('pair').hidden = true;
   $('pair').disabled = false;
@@ -1085,6 +1145,7 @@ $('pair-copy').addEventListener('click', async () => {
   }
 });
 $('backup').addEventListener('close', () => {
+  removeGist();
   $('pair-steps').hidden = $('pair-link').hidden = true;
   $('pair').hidden = false;
   $('pair-copy').textContent = 'Copy link';
@@ -1102,8 +1163,22 @@ function checkLink() {
   $('join').showModal();
   return true;
 }
+async function joinWith(code) {
+  if (received) return unseal(received, code);
+  if (code.length !== 12) throw Error('The code has 12 letters and numbers.');
+  const { who, id } = await findGist(code);
+  api(`/gists/${id}`, { method: 'DELETE' }, who.token).catch(() => {});
+  return who;
+}
+function openJoin() {
+  received = '';
+  $('backup').close();
+  $('join-error').textContent = '';
+  $('join').showModal();
+}
+for (const button of document.querySelectorAll('.to-join')) button.addEventListener('click', openJoin);
 $('join-form').addEventListener('submit', event => submitConnect(event, $('join'), $('join-error'), () =>
-  unseal(received, $('join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''))));
+  joinWith($('join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''))));
 $('join-cancel').addEventListener('click', () => $('join').close());
 
 /* Moving between the two screens (the phone's back button works too) */
@@ -1134,7 +1209,7 @@ document.addEventListener('visibilitychange', () => {
   else if (unsaved() || Date.now() - lastCheck > 60000) sync(true);
 });
 // While the app is open, fetch what other devices changed about once a minute.
-setInterval(() => { checkDay(); if (problem || (!document.hidden && Date.now() - lastCheck > 55000)) sync(true); }, 30000);
+setInterval(() => { checkDay(); if (gist && Date.now() - gist.made > GIST_LIFE) removeGist(); if (problem || (!document.hidden && Date.now() - lastCheck > 55000)) sync(true); }, 30000);
 addEventListener('online', () => sync(true));
 // Keep a second open tab in step.
 addEventListener('storage', event => { if (!event.key?.startsWith(KEY) || $('dialog').open) return;
@@ -1152,6 +1227,7 @@ draw();
 if (!intact) setBase(null);
 drawBackup();
 checkLink();
+if (gist) { if (Date.now() - gist.made > GIST_LIFE) removeGist(); else gistTimer = setTimeout(removeGist, GIST_LIFE); }
 sync(true);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

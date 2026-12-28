@@ -27,7 +27,7 @@ On a phone, open the page and choose "Add to Home screen". It then works offline
 Tap "Set up backup" under the date. You need a private repository and a fine-grained token that can write "Contents" in that repository only. The token is kept in the browser and sent only to GitHub. Never commit it here: this repository is public.
 
 - Changes are saved on the device first and sent about two seconds later, as commits to `habits.json`. Offline changes are sent the next time you are online with the app open.
-- To use the app on another device or browser, tap the line under the date and choose "Connect another device or browser". You get a link to open there and a code to type. The link carries the token encrypted with that code.
+- To use the app on another device or browser, tap the line under the date and choose "Connect another device or browser". On the other device, open the app, choose "Connect with a code" and type the code. The token waits in a public gist, encrypted with that code, and the gist is deleted once used or after 10 minutes. This needs the token to have the "Gists" account permission. Without it, you get a link to open instead.
 - Connected devices stay in sync. Changes made on two devices are combined, and an empty device never replaces saved habits.
 - To go back to an older version, open the history of `habits.json` in that repository.
 
