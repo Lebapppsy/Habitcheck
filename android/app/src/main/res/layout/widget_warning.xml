@@ -1,0 +1,11 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/warning"
+    android:layout_width="26dp"
+    android:layout_height="match_parent"
+    android:contentDescription="@string/widget_warning"
+    android:background="@drawable/button_warning"
+    android:gravity="center"
+    android:text="!"
+    android:textColor="#141815"
+    android:textSize="18sp"
+    android:textStyle="bold" />

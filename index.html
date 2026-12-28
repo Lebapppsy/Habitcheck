@@ -208,6 +208,7 @@ dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 #backup-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
 #join-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
 .wide { width: 100%; margin-top: 10px; }
+#from-browser h3 { margin: 22px 0 4px; }
 #pair-code { display: block; margin-top: 8px; font-size: 30px; line-height: 1.2; letter-spacing: .06em; }
 #join-code { font-size: 22px; letter-spacing: .06em; text-transform: uppercase; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
@@ -269,6 +270,11 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 <dialog id="backup" aria-labelledby="backup-title">
   <h2 id="backup-title">Backup to GitHub</h2>
   <form id="setup">
+    <div id="from-browser" hidden>
+      <p class="soft">Already using Habitcheck in a browser? In that browser, tap "Saved to GitHub", then "Connect another device or browser" and "Copy link". Then come back here.</p>
+      <button type="button" class="btn main wide" id="use-link">Connect with that link</button>
+      <h3>Or set up a new backup</h3>
+    </div>
     <p class="soft">Saves every change to a private repository that only you can see. You set this up once. To add another device later, use "Connect another device" here on this one.</p>
     <ol>
       <li><a href="https://github.com/new?name=habitcheck-data&amp;visibility=private" target="_blank" rel="noopener">Create a private repository</a> named habitcheck-data. Skip this if you already have it.</li>
@@ -303,6 +309,8 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   <h2 id="join-title">Connect this device</h2>
   <form id="join-form">
     <p class="soft">Your habits will show up here and stay in sync. Type the code shown on your other device.</p>
+    <div id="join-paste" hidden><label for="join-link">Link</label>
+    <input id="join-link" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the link here"></div>
     <label for="join-code">Code</label>
     <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
     <p id="join-error" role="alert"></p>
@@ -318,6 +326,9 @@ const KEY = 'habitcheck';
 const DAY = 864e5;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// Set only inside the Android app (see android/), which then stores the habits
+// and syncs them itself, so that its Home screen widget shares them.
+const phone = window.HabitcheckPhone;
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 const pct = (a, b) => Math.round(100 * a / b) + '%';
 
@@ -339,8 +350,19 @@ let habits = [];
 let drawnDay = today();
 let viewDay = drawnDay; // The day shown on the habits screen: today, or an earlier one being corrected.
 let intact = false; // False when nothing readable was stored here.
+let seen = ''; // In the Android app: the stored habits as this page last saw them.
 
 function load() {
+  if (phone) {
+    habits = [];
+    seen = '';
+    try {
+      const text = phone.read();
+      if (text) habits = parse(text);
+      seen = text;
+    } catch {} // Then nothing counts as seen, so nothing can be taken for deleted.
+    return;
+  }
   let text = null;
   try {
     text = localStorage.getItem(KEY);
@@ -355,6 +377,14 @@ function load() {
 }
 
 function saveHere() {
+  if (phone) {
+    // The widget may have changed something since, so the app combines both.
+    const text = serialize(habits), stored = phone.commit(seen, text);
+    if (!stored) { toast('Could not save. The phone may be full.'); return false; }
+    seen = stored;
+    if (stored !== text) { habits = parse(stored); draw(); }
+    return true;
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify({ version: 1, habits: habits.map(h => ({ ...h, yes: [...h.yes] })) }));
     return true;
@@ -775,6 +805,7 @@ function csv() {
 }
 
 function exportCsv() {
+  if (phone) return phone.saveFile(`habits-${iso(today())}.csv`, csv());
   const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
@@ -812,6 +843,7 @@ const store = {
 let account = store.get(`${KEY}-github`); // { repo, token }
 let base = store.get(`${KEY}-synced`);    // { sha, text }: what GitHub held when we last matched it
 let problem = '', offline = false;
+let sent = true; // In the Android app: whether GitHub has everything.
 let syncing = false, waiting = null, lastCheck = 0;
 
 /* The backup file groups the yes days by month, so it is readable without the app. */
@@ -905,9 +937,10 @@ function writeRemote(text) {
 }
 
 const setBase = value => store.set(`${KEY}-synced`, base = value);
-const unsaved = () => !base || serialize(habits) !== base.text;
+const unsaved = () => phone ? !sent : !base || serialize(habits) !== base.text;
 
 async function sync(check) {
+  if (phone) { lastCheck = Date.now(); return phone.sync(!!check); }
   if (!account) return;
   if (syncing || document.querySelector('dialog[open]')) return later(1500, check);
   clearTimeout(waiting);
@@ -954,13 +987,14 @@ async function sync(check) {
 }
 
 function later(delay, check) {
-  if (!account) return;
+  if (!account || phone) return;
   clearTimeout(waiting);
   waiting = setTimeout(() => sync(check), delay);
   drawBackup();
 }
 
 function drawBackup() {
+  if (phone) ({ account, problem, offline, sent } = JSON.parse(phone.status()));
   const state = !account ? 'Only on this device. Set up backup' : offline ? 'Offline. Will save to GitHub later' : problem ? 'Backup needs attention' : unsaved() ? 'Saving to GitHub...' : 'Saved to GitHub';
   const kind = !account || (problem && !offline) ? 'bad' : offline || unsaved() ? 'busy' : 'good';
   const button = $('backup-status');
@@ -992,13 +1026,19 @@ $('disconnect').addEventListener('click', () => {
   account = null;
   problem = '';
   offline = false;
-  store.set(`${KEY}-github`, null);
+  phone ? phone.disconnect() : store.set(`${KEY}-github`, null);
   $('backup').close();
   drawBackup();
   toast('Backup is off. What is already on GitHub stays there.');
 });
 
+let phoneAnswered;
 async function connect(who) {
+  if (phone) {
+    const error = await new Promise(resolve => { phoneAnswered = resolve; phone.connect(who.repo, who.token); });
+    if (error.message) throw Object.assign(Error(error.message), { offline: error.offline });
+    return;
+  }
   const response = await github('', {}, who);
   if (response.status === 404) throw Error('GitHub cannot find this repository. Check the name, and that the token is allowed to use it.');
   if (!response.ok) throw Error(`GitHub answered with error ${response.status}. Try again.`);
@@ -1066,7 +1106,7 @@ $('pair').addEventListener('click', async () => {
   $('pair').disabled = true;
   // 32 letters divide 256 evenly, so every letter is equally likely.
   const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), n => LETTERS[n % 32]).join('');
-  pairLink = `${location.origin}${location.pathname}#connect-${await seal(account, code)}`;
+  pairLink = `${location.origin}${location.pathname}#connect-${await seal(phone ? JSON.parse(phone.account()) : account, code)}`;
   $('pair-code').textContent = `${code.slice(0, 4)} ${code.slice(4)}`;
   $('pair-steps').hidden = false;
   $('pair').hidden = true;
@@ -1095,15 +1135,21 @@ let received = '';
 function checkLink() {
   const found = location.hash.match(/^#connect-([\w-]+)$/);
   if (!found) return false;
-  received = found[1];
   history.replaceState(null, '', location.pathname);
-  for (const open of document.querySelectorAll('dialog[open]')) open.close();
-  $('join-error').textContent = '';
-  $('join').showModal();
+  openJoin(found[1]);
   return true;
 }
+function openJoin(link) {
+  received = link;
+  for (const open of document.querySelectorAll('dialog[open]')) open.close();
+  $('join-error').textContent = '';
+  $('join-paste').hidden = !!link;
+  $('join').showModal();
+}
+$('from-browser').hidden = !phone;
+$('use-link').addEventListener('click', () => openJoin(''));
 $('join-form').addEventListener('submit', event => submitConnect(event, $('join'), $('join-error'), () =>
-  unseal(received, $('join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''))));
+  unseal(received || $('join-link').value.trim().match(/#connect-([\w-]+)$/)?.[1] || '', $('join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''))));
 $('join-cancel').addEventListener('click', () => $('join').close());
 
 /* Moving between the two screens (the phone's back button works too) */
@@ -1145,15 +1191,26 @@ addEventListener('storage', event => { if (!event.key?.startsWith(KEY) || $('dia
   drawBackup();
  });
 
+if (phone) {
+  // The widget or a sync changed something. An open dialog keeps what it shows;
+  // saving it combines both.
+  addEventListener('phone-change', () => {
+    if (!document.querySelector('dialog[open]') && phone.read() !== seen) { load(); draw(); }
+    drawBackup();
+  });
+  addEventListener('phone-connected', event => phoneAnswered?.(event.detail));
+  for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('close', () => dispatchEvent(new Event('phone-change')));
+}
+
 load();
 draw();
 // If this device lost its habits, forget the last match too, so that the merge
 // restores them from GitHub instead of taking them for deleted.
-if (!intact) setBase(null);
+if (!phone && !intact) setBase(null);
 drawBackup();
 checkLink();
 sync(true);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!phone && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>

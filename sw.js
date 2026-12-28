@@ -12,7 +12,8 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 
 self.addEventListener('fetch', event => {
   const { request } = event;
-  if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  const { origin, pathname } = new URL(request.url);
+  if (request.method !== 'GET' || origin !== location.origin || pathname.endsWith('.apk')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const saved = await cache.match(request, { ignoreSearch: true });

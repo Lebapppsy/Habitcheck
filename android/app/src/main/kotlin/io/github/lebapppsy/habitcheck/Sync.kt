@@ -1,0 +1,102 @@
+package io.github.lebapppsy.habitcheck
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
+
+/**
+ * Keeps the phone and GitHub equal. The phone's copy is always saved first, and
+ * nothing on GitHub is overwritten blindly: a save names the version it replaces,
+ * and when GitHub holds a newer one, the two are combined.
+ */
+class Sync(private val store: Store, private val api: String = GitHub.API) {
+    private val turn = ReentrantLock()
+
+    /** Returns false when it is worth trying again a little later. */
+    fun run(check: Boolean): Boolean = turn.withLock {
+        val who = store.account ?: return true
+        val github = GitHub(who, api)
+        try {
+            var look = check || store.base == null
+            for (attempt in 1..5) {
+                if (look) {
+                    val remote = github.read()
+                    val current = if (remote == null) store.receiveNothing(who) else store.receive(who, remote.sha, remote.text)
+                    if (!current) return true
+                    look = false
+                }
+                if (!store.unsaved) break
+                val text = store.text
+                val sha = store.base?.sha
+                store.sending(text)
+                val saved = github.write(text, sha, "Update habits, ${LocalDateTime.now().format(MINUTE)}")
+                if (saved == null) look = true
+                else if (!store.arrived(who, saved, text)) return true
+            }
+            if (store.account == who) store.report("", false)
+            return !store.unsaved
+        } catch (e: SyncProblem) {
+            if (store.account == who) store.report(e.message.orEmpty(), e.offline)
+            return !e.retry
+        } catch (_: Exception) {
+            if (store.account == who) store.report("The phone could not store the habits. It may be full.", false)
+            return false
+        }
+    }
+
+    fun connect(who: Account) {
+        GitHub(who, api).check()
+        store.connect(who)
+    }
+
+    private companion object {
+        val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    }
+}
+
+/** Runs the sync when the app is closed: after a tap on the widget, and every so often. */
+class SyncService : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        thread {
+            val done = app.sync.run(check = true)
+            app.changed()
+            jobFinished(params, !done)
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters) = true
+
+    companion object {
+        private const val SOON = 1
+        private const val REGULAR = 2
+
+        private fun job(context: Context, id: Int) = JobInfo.Builder(id, ComponentName(context, SyncService::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+
+        /** As soon as there is a connection, even if the app or the phone is restarted before. */
+        fun soon(context: Context) {
+            val jobs = context.getSystemService(JobScheduler::class.java)
+            if (Build.VERSION.SDK_INT >= 31 &&
+                jobs.schedule(job(context, SOON).setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS
+            ) return
+            jobs.schedule(job(context, SOON).setPersisted(true).build())
+        }
+
+        /** Fetches what other devices changed. Android allows this about every 15 minutes at most. */
+        fun regularly(context: Context) {
+            val jobs = context.getSystemService(JobScheduler::class.java)
+            if (jobs.getPendingJob(REGULAR) == null)
+                jobs.schedule(job(context, REGULAR).setPeriodic(15 * 60_000L).setPersisted(true).build())
+        }
+    }
+}
