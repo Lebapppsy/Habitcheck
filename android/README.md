@@ -1,12 +1,15 @@
 # Habitcheck for Android
 
-The web app as an installed app, with a one-row Home screen widget: one button per habit, green for yes and red for no. A tap changes today's answer.
+The web app as an installed app, with two Home screen widgets. Green is yes, red is no, and a tap changes today's answer.
+
+- **All habits (one row):** one button per habit, side by side.
+- **One habit (1x1):** a single button for the habit you choose. Place it several times for several habits. To choose another habit later, press and hold the widget and tap its settings button (Android 12 or newer), or remove it and place it again.
 
 ## Install
 
 1. On the phone, download [habitcheck.apk](https://lebapppsy.github.io/Habitcheck/android/habitcheck.apk) and open it. Android asks once to allow installing from the browser.
 2. In the browser that already has your habits, tap "Saved to GitHub", then "Connect another device or browser", then "Share link", and pick Habitcheck. Type the code the browser shows.
-3. Press and hold an empty place on the Home screen, choose Widgets, then Habitcheck, and drag "Today's habits" to a free row. Stretch it to the full width if needed.
+3. Press and hold an empty place on the Home screen, choose Widgets, then Habitcheck, and drag one of the two to a free spot. The one-row widget can be stretched to the full width.
 
 ## How it works
 

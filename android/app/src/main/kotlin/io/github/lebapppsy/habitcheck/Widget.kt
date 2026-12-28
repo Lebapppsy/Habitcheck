@@ -32,6 +32,7 @@ class WidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             for (id in manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java)))
                 manager.updateAppWidget(id, draw(context, manager.getAppWidgetOptions(id)))
+            HabitWidgetProvider.refresh(context)
         }
 
         fun draw(context: Context, options: Bundle): RemoteViews {
@@ -50,8 +51,11 @@ class WidgetProvider : AppWidgetProvider() {
             }
             // On a very low row there is only room for the names.
             val low = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).let { it in 1..47 }
-            for (h in habits) views.addView(R.id.row, button(context, h, now, low))
-            if (store.account != null && store.problem.isNotEmpty() && !store.offline) {
+            for (h in habits) {
+                val layout = if (now in h.yes) R.layout.widget_yes else R.layout.widget_no
+                views.addView(R.id.row, button(context, h, now, layout, low))
+            }
+            if (store.needsAttention) {
                 val warning = RemoteViews(context.packageName, R.layout.widget_warning)
                 warning.setOnClickPendingIntent(R.id.warning, open)
                 views.addView(R.id.row, warning)
@@ -59,10 +63,15 @@ class WidgetProvider : AppWidgetProvider() {
             return views
         }
 
-        private fun button(context: Context, h: Habit, now: Long, low: Boolean): RemoteViews {
+        /** The drawable that belongs to a habit, or 0. */
+        fun picture(context: Context, h: Habit): Int =
+            Habits.icon(h)?.let { context.resources.getIdentifier("look_$it", "drawable", context.packageName) } ?: 0
+
+        /** Fills in a layout that has the parts of a habit button. */
+        fun button(context: Context, h: Habit, now: Long, layout: Int, low: Boolean): RemoteViews {
             val yes = now in h.yes
-            val views = RemoteViews(context.packageName, if (yes) R.layout.widget_yes else R.layout.widget_no)
-            val picture = Habits.icon(h)?.let { context.resources.getIdentifier("look_$it", "drawable", context.packageName) } ?: 0
+            val views = RemoteViews(context.packageName, layout)
+            val picture = picture(context, h)
             views.setTextViewText(R.id.name, h.name)
             views.setImageViewResource(R.id.picture, picture)
             views.setViewVisibility(R.id.picture, if (picture == 0) View.GONE else View.VISIBLE)
@@ -77,6 +86,55 @@ class WidgetProvider : AppWidgetProvider() {
                 PendingIntent.getBroadcast(context, 0, tap, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
             return views
+        }
+    }
+}
+
+/** One button for one habit, which is chosen when the widget is placed. */
+class HabitWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ClockReceiver.atMidnight(context)
+        for (id in ids) manager.updateAppWidget(id, draw(context, id, manager.getAppWidgetOptions(id)))
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
+        manager.updateAppWidget(id, draw(context, id, options))
+
+    override fun onDeleted(context: Context, ids: IntArray) =
+        chosen(context).edit().apply { for (id in ids) remove("$id") }.apply()
+
+    companion object {
+        private fun chosen(context: Context) = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+
+        fun choose(context: Context, id: Int, habit: String) = chosen(context).edit().putString("$id", habit).apply()
+
+        fun refresh(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            for (id in manager.getAppWidgetIds(ComponentName(context, HabitWidgetProvider::class.java)))
+                manager.updateAppWidget(id, draw(context, id, manager.getAppWidgetOptions(id)))
+        }
+
+        fun draw(context: Context, id: Int, options: Bundle): RemoteViews {
+            val store = context.app.store
+            val now = today()
+            val habitId = chosen(context).getString("$id", null)
+            val habit = store.habits?.find { it.id == habitId && it.start <= now }
+            if (habit == null) {
+                // Nothing chosen yet, or the habit was deleted.
+                val choose = Intent(context, ChooseHabitActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                val views = RemoteViews(context.packageName, R.layout.widget_one_empty)
+                views.setOnClickPendingIntent(
+                    R.id.button,
+                    PendingIntent.getActivity(context, id, choose, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+                )
+                return views
+            }
+            val low = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).let { it in 1..59 }
+            val layout = if (now in habit.yes) R.layout.widget_one_yes else R.layout.widget_one_no
+            return WidgetProvider.button(context, habit, now, layout, low).apply {
+                setViewVisibility(R.id.warning, if (store.needsAttention) View.VISIBLE else View.GONE)
+            }
         }
     }
 }

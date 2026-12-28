@@ -54,6 +54,9 @@ class Store(private val context: Context, private val vault: Vault = PhoneVault(
     @get:Synchronized val text: String get() = habits?.let(Habits::serialize) ?: ""
     @get:Synchronized val unsaved: Boolean get() = base == null || (habits != null && text != base?.text)
 
+    /** The backup stopped, and only the person can fix it. */
+    val needsAttention: Boolean get() = account != null && problem.isNotEmpty() && !offline
+
     /** Writes first and only then changes what the app sees. Throws when the phone is full. */
     private fun persist(habits: List<Habit>?, base: Base?, sent: String?) {
         val state = JSONObject()
