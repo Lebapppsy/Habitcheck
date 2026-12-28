@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -136,7 +137,7 @@ class MainActivity : Activity() {
     }
 
     /** What the page can ask for. Android calls these on a background thread. */
-    private inner class Bridge {
+    inner class Bridge {
         @JavascriptInterface
         fun read(): String = app.store.text
 
@@ -211,6 +212,13 @@ class MainActivity : Activity() {
                 startActivity(Intent(Intent.ACTION_VIEW, request.url))
             } catch (_: ActivityNotFoundException) {
             }
+            return true
+        }
+
+        /** Android may stop the page's process to free memory: then show the page again. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (detail.didCrash()) return false
+            recreate()
             return true
         }
     }
