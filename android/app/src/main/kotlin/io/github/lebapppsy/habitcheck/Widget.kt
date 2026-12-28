@@ -109,8 +109,8 @@ class ClockReceiver : BroadcastReceiver() {
         fun atMidnight(context: Context) {
             val next = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val intent = PendingIntent.getBroadcast(context, 0, Intent(context, ClockReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
-            // Without waking the phone: a sleeping one is updated as soon as it wakes up.
-            context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC, next + 1000, intent)
+            // Within ten minutes, and without waking the phone: a sleeping one is updated as soon as it wakes up.
+            context.getSystemService(AlarmManager::class.java).setWindow(AlarmManager.RTC, next + 1000, 10 * 60_000L, intent)
         }
     }
 }
