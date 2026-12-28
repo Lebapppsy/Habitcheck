@@ -5,21 +5,34 @@
 <title>Habitcheck</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="A fast, private yes/no habit tracker.">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121513" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101512" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
+@font-face {
+  font-family: Outfit; font-weight: 100 900; font-display: swap;
+  src: url(fonts/outfit-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF;
+}
+@font-face {
+  font-family: Outfit; font-weight: 100 900; font-display: swap;
+  src: url(fonts/outfit-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #121513);
-  --raised: light-dark(#f1f3f1, #1f2421);
+  --bg: light-dark(#eef3ee, #101512);
+  --raised: light-dark(#ffffff, #1d2420);
   --ink: light-dark(#141815, #f0f3f1);
-  --soft: light-dark(#59625c, #a3ada6);
-  --line: light-dark(#dde2de, #323a35);
-  --yes: #15803d;
-  --no: #c93a3a;
+  --soft: light-dark(#525d56, #a3ada6);
+  --line: light-dark(#d3dcd4, #323b35);
+  --yes: #1b7a48;
+  --no: #c2443c;
+  --yes-faded: light-dark(#bfe0ca, #1f4a31);
+  --no-faded: light-dark(#f2c6c1, #5a2a27);
   --trend: light-dark(#15803d, #35b56a);
   --link: light-dark(#2a6fc9, #5b9bea);
 }
@@ -31,7 +44,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.45 Outfit, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 main {
@@ -40,7 +53,7 @@ main {
   padding: calc(24px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(112px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 #stats { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
-h1 { font-size: 32px; line-height: 1.1; letter-spacing: -.02em; margin: 0; }
+h1 { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.015em; margin: 0; }
 h2 { font-size: 21px; line-height: 1.2; letter-spacing: -.01em; margin: 0; }
 h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
 p { margin: 0; }
@@ -55,29 +68,44 @@ svg { display: block; }
 #day h1 { flex: 1; }
 #day .icon { background: var(--raised); color: var(--ink); }
 #day .icon:disabled { opacity: .35; cursor: default; }
-#to-today { width: 100%; margin-top: 12px; }
-#today { margin: 6px 0 0; color: var(--soft); }
-#backup-status { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; padding: 0; background: none; color: var(--soft); font-size: 14px; }
+#to-today { width: 100%; margin-bottom: 12px; }
+#progress { display: flex; gap: 4px; margin: 16px 0 2px; }
+#progress i { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
+#progress i.on { background: var(--trend); }
+#summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
+#today { font-weight: 500; }
+#backup-status { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; background: none; color: var(--soft); font-size: 14px; }
 #backup-status i { width: 10px; height: 10px; border-radius: 50%; background: var(--trend); }
 #backup-status.busy i { background: var(--soft); }
 #backup-status.bad i { background: var(--no); }
 #backup-status.bad { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-#habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px; }
+#habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 12px; }
 .habit {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
-  min-height: 116px; padding: 14px 16px; border-radius: 18px;
-  background: var(--no); color: #fff; text-align: left;
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 34px;
+  min-height: 136px; padding: 14px 16px; border-radius: 24px;
+  background: var(--no); color: #fff; text-align: left; transition: background-color .15s, transform .1s;
 }
 .habit.yes { background: var(--yes); }
 .habit:active { transform: scale(.97); }
-.habit b { font-size: 18px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
-.habit span { display: flex; align-items: center; gap: 7px; font-weight: 600; }
-.habit svg { width: 20px; height: 20px; }
+.habit b { position: relative; font-size: 23px; line-height: 1.1; font-weight: 600; overflow-wrap: anywhere; }
+.habit > span { position: relative; display: flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 500; }
+.habit > span svg { width: 20px; height: 20px; }
 .habit .tick, .habit.yes .cross { display: none; }
 .habit.yes .tick { display: block; }
+/* A pale disc holds the picture, which lights up once the habit is done. */
+.habit::before { content: ""; position: absolute; right: -26px; bottom: -34px; width: 132px; height: 132px; border-radius: 50%; background: rgb(255 255 255 / .1); }
+.habit .picture { position: absolute; right: 10px; bottom: 10px; width: 72px; height: 72px; color: #ffd9d3; opacity: .75; }
+.habit.yes .picture { color: #ffe49a; opacity: 1; }
+@media (max-width: 480px) { .habit:last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { .habit { transition: none; } }
+.picture { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.picture .fill { fill: currentColor; stroke: none; }
+.picture .soft-fill { opacity: .5; }
+.picture text { fill: currentColor; stroke: none; font-size: 40px; font-weight: 700; }
 .empty { padding: 36px 20px; border-radius: 18px; background: var(--raised); text-align: center; }
 .empty h2 { margin-bottom: 6px; }
-nav { position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); }
+nav { position: fixed; inset: auto 0 0; background: var(--bg); }
 nav div {
   display: flex; gap: 10px; max-width: 860px; margin: 0 auto;
   padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
@@ -106,22 +134,22 @@ section > .soft { margin-top: 4px; }
 .totals div + div { background: var(--no); }
 .totals strong { display: block; font-size: 40px; line-height: 1.1; letter-spacing: -.02em; }
 .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 20px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.name { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.name { display: flex; align-items: center; gap: 10px; }
+.name h3 { flex: 1; font-size: 18px; }
+.name > .picture { color: var(--soft); }
 .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.count { display: flex; align-items: center; border-radius: 12px; background: var(--raised); }
-.count label { padding-left: 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+/* The left half takes one away, the right half adds one. */
+.count { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 68px; border-radius: 16px; overflow: hidden; background: var(--yes-faded); }
+.count.no { background: var(--no-faded); }
+.count button { display: flex; align-items: center; padding: 0 12px; background: none; color: var(--ink); }
+.count button:last-of-type { justify-content: flex-end; }
+.count button:active { background: rgb(0 0 0 / .1); }
+.count button:focus-visible { outline-offset: -3px; }
+.count svg { width: 16px; height: 16px; opacity: .55; }
+.count output { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--yes); flex: none; }
 .dot.no { background: var(--no); }
-.count input {
-  flex: 1; width: 64px; height: 48px; padding: 0 4px; border: 0; border-radius: 8px;
-  background: none; text-align: right; font-size: 18px; font-weight: 650;
-  appearance: textfield; -moz-appearance: textfield;
-}
-.count input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.arrows { display: flex; flex-direction: column; flex: none; }
-.arrows button { display: grid; place-items: center; width: 44px; height: 30px; background: none; color: var(--soft); }
-.arrows button:hover { color: var(--ink); }
-.arrows svg { width: 16px; height: 16px; }
+@media (min-width: 641px) { .counts { width: 340px; } }
 @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
 .ranges { display: flex; gap: 4px; margin: 16px 0 20px; padding: 4px; border-radius: 14px; background: var(--raised); }
 .ranges button { flex: 1 1 auto; white-space: nowrap; min-height: 44px; padding: 0 4px; border-radius: 10px; background: none; font-size: 14px; font-weight: 600; color: var(--soft); }
@@ -158,7 +186,7 @@ th:first-child, td:first-child { text-align: left; }
   padding: 8px 8px 8px 16px; min-height: 52px; border-radius: 14px; background: var(--ink); color: var(--bg);
 }
 #toast button { min-height: 40px; padding: 0 14px; border-radius: 10px; background: none; font-weight: 700; }
-dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 20px; background: var(--bg); color: var(--ink); margin-top: 18vh; }
+dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 20px; background: var(--bg); color: var(--ink); margin: auto; }
 dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 #backup { margin-top: auto; }
 #backup a { color: var(--link); }
@@ -170,7 +198,15 @@ dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 #disconnect { width: 100%; margin-top: 10px; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog label { display: block; margin: 16px 0 6px; font-weight: 600; }
-dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid var(--soft); border-radius: 12px; background: var(--bg); }
+dialog input:not([type=radio]) { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid var(--soft); border-radius: 12px; background: var(--bg); }
+fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+#looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+#looks label { position: relative; display: grid; place-items: center; height: 46px; margin: 0; border-radius: 12px; cursor: pointer; }
+#looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#looks label:has(:checked) { background: var(--ink); color: var(--bg); }
+#looks label:has(:focus-visible) { outline: 3px solid var(--link); }
+#exact { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 #error { min-height: 22px; margin-top: 6px; font-size: 14px; }
 .actions { display: flex; gap: 10px; margin-top: 12px; }
 .actions .btn { flex: 1; }
@@ -184,9 +220,12 @@ dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid v
     <button class="icon" id="earlier" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button class="icon" id="next" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
-  <p id="today" aria-live="polite"></p>
+  <div id="progress" aria-hidden="true"></div>
+  <div id="summary">
+    <p id="today" aria-live="polite"></p>
+    <button id="backup-status"><i aria-hidden="true"></i><span></span></button>
+  </div>
   <button class="btn" id="to-today" hidden>Back to today</button>
-  <button id="backup-status"><i aria-hidden="true"></i><span></span></button>
   <div id="habits"></div>
 </main>
 <nav id="bar"><div>
@@ -196,10 +235,15 @@ dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid v
 <main id="stats" hidden></main>
 
 <dialog id="dialog">
-  <form id="form">
-    <h2 id="dialog-title"></h2>
+  <form id="form" novalidate>
+    <h2 id="dialog-title" tabindex="-1"></h2>
     <label for="name">Habit name</label>
     <input id="name" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="error">
+    <fieldset><legend>Picture</legend><div id="looks"></div></fieldset>
+    <div id="exact">
+      <div><label for="exact-yes">Yes so far</label><input id="exact-yes" type="number" inputmode="numeric" min="0" max="99999"></div>
+      <div><label for="exact-no">No so far</label><input id="exact-no" type="number" inputmode="numeric" min="0" max="99999"></div>
+    </div>
     <p id="error" role="alert"></p>
     <div class="actions">
       <button type="button" class="btn" id="cancel">Cancel</button>
@@ -252,10 +296,11 @@ const show = (day, options) =>
   (formats[JSON.stringify(options)] ||= new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' })).format(day * DAY);
 const shortDate = day => show(day, { month: 'short', day: 'numeric' });
 
-/* Data. Each habit is { id, name, start, yes, addYes, addNo }:
+/* Data. Each habit is { id, name, start, yes, addYes, addNo, icon }:
    - start: the first day it is tracked
    - yes: the Set of days answered yes; every other finished day is a no
-   - addYes / addNo: the difference made by editing the totals by hand */
+   - addYes / addNo: the difference made by editing the totals by hand
+   - icon: the picture, only when it was chosen by hand */
 let habits = [];
 let drawnDay = today();
 let viewDay = drawnDay; // The day shown on the habits screen: today, or an earlier one being corrected.
@@ -304,6 +349,38 @@ function setTotal(h, kind, value) {
   else h.addNo = value - finished(h).no;
 }
 
+/* Pictures. Each habit gets one from its name; it can be changed in "Edit". */
+const ICONS = {
+  dawn: '<path class="fill" d="M14 34a10 10 0 0 1 20 0z"/><path d="M24 11v7M9 19l4.5 4.5M39 19l-4.5 4.5M4 34h40M15 41h18"/>',
+  noon: '<circle class="fill" cx="24" cy="24" r="9"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M9.9 9.9l4.2 4.2M33.9 33.9l4.2 4.2M9.9 38.1l4.2-4.2M33.9 14.1l4.2-4.2"/>',
+  afternoon: '<circle class="fill" cx="31" cy="17" r="8"/><path d="M31 2v3M42 6l-2 2M46 17h-3M20 6l2 2M16 17h3"/><path class="fill soft-fill" d="M2 43c5-14 14-17 22-7 6-6 14-4 22 7z"/>',
+  sunset: '<path class="fill" d="M9 29a15 15 0 0 1 30 0z"/><path d="M3 29h42M10 36h28M17 43h14"/>',
+  night: '<path class="fill" d="M27 6a18 18 0 1 0 15 25A15.5 15.5 0 0 1 27 6z"/><path class="fill" d="M37 7l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/>',
+  book: '<path class="fill soft-fill" d="M24 13c-5-4-11-5-18-4v27c7-1 13 0 18 4z"/><path d="M24 13c-5-4-11-5-18-4v27c7-1 13 0 18 4 5-4 11-5 18-4V9c-7-1-13 0-18 4zv27"/>',
+  steps: '<ellipse class="fill" cx="16" cy="17" rx="6" ry="10"/><ellipse class="fill" cx="15" cy="33" rx="4" ry="4"/><ellipse class="fill" cx="33" cy="25" rx="6" ry="10"/><ellipse class="fill" cx="34" cy="41" rx="4" ry="4"/>',
+  water: '<path class="fill" d="M24 4c7 9 13 16 13 24a13 13 0 0 1-26 0C11 20 17 13 24 4z"/>',
+  weights: '<path d="M16 24h16"/><path class="fill" d="M10 12h6v24h-6zM32 12h6v24h-6zM4 17h4v14H4zM40 17h4v14h-4z"/>',
+  leaf: '<path class="fill" d="M41 7C20 6 7 14 9 31c0 3 1 5 2 6 17 3 30-8 30-30z"/><path d="M5 43l8-9"/>',
+  heart: '<path class="fill" d="M24 42C10 32 4 25 4 17A10 10 0 0 1 24 13a10 10 0 0 1 20 4c0 8-6 15-20 25z"/>',
+  phone: '<rect class="fill soft-fill" x="13" y="4" width="22" height="40" rx="5"/><rect x="13" y="4" width="22" height="40" rx="5"/><path d="M21 37h6"/>',
+  bed: '<path d="M4 10v30M4 34h40v6M44 34v-7"/><path class="fill" d="M18 18h20a6 6 0 0 1 6 6v5H18z"/><circle class="fill" cx="11" cy="24" r="4.5"/>',
+  pencil: '<path class="fill" d="M31 7l10 10-22 22-13 3 3-13z"/>',
+  food: '<path d="M13 5v38M7 5v10a6 6 0 0 0 12 0V5"/><path class="fill" d="M34 5c6 4 8 14 5 22h-5z"/><path d="M34 5v38"/>',
+  money: '<circle class="fill soft-fill" cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="18"/><path d="M24 15v18M17 24h14"/>',
+  music: '<path d="M18 36V9l22-4v27"/><circle class="fill" cx="12.5" cy="36" r="6"/><circle class="fill" cx="34.5" cy="32" r="6"/>',
+  star: '<path class="fill" d="M24 4l6 13.5 14.5 1.5-11 9.7 3.3 14.3L24 35.5 11.2 43l3.3-14.3L3.5 19 18 17.5z"/>',
+};
+const LOOKS = [
+  ['dawn', /\bfa?[dj]+r|\bs[ou]bh|sunrise|wake/i], ['noon', /\b[dz]h?[uo]h?u?r\b/i], ['afternoon', /\b['3]?as[ae]?r\b/i],
+  ['sunset', /\bma?gh?r[ie]b|sunset/i], ['night', /\b['3]?i(sh|ch)[a-z']*\b|night/i],
+  ['book', /read|book|study|learn|quran|coran/i], ['steps', /walk|run|steps|jog/i], ['water', /water|drink|hydrat/i],
+  ['weights', /gym|train|workout|exercise|sport|push|weight/i], ['leaf', /meditat|yoga|breath|stretch|garden|plant/i], ['phone', /phone|screen|social/i],
+  ['bed', /sleep|bed|nap/i], ['pencil', /writ|journal|draw|homework/i], ['food', /eat|cook|meal|food|sugar|diet|fast/i],
+  ['money', /money|sav|spend|budget/i], ['music', /music|guitar|piano|sing|practi/i], ['heart', /famil|friend|call|love|pray|health|vitamin|pill/i],
+];
+const iconOf = h => ICONS[h.icon] ? h.icon : LOOKS.find(([, words]) => words.test(h.name))?.[0];
+const picture = (name, letter = '') => `<svg class="picture" viewBox="0 0 48 48" aria-hidden="true">${ICONS[name] || `<text x="24" y="38" text-anchor="middle">${esc([...letter][0]?.toUpperCase() || '')}</text>`}</svg>`;
+
 /* Habits screen */
 const tick = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
 const cross = '<svg class="cross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -320,13 +397,14 @@ function drawHome() {
   $('to-today').hidden = !past;
   $('habits').innerHTML = habits.filter(h => h.start <= viewDay).map(h => {
     const yes = h.yes.has(viewDay);
-    return `<button class="habit${yes ? ' yes' : ''}" data-id="${esc(h.id)}"><b>${esc(h.name)}</b><span>${tick}${cross}<span>${yes ? 'Yes' : 'No'}</span></span></button>`;
+    return `<button class="habit${yes ? ' yes' : ''}" data-id="${esc(h.id)}">${picture(iconOf(h), h.name)}<b>${esc(h.name)}</b><span>${tick}${cross}<span>${yes ? 'Yes' : 'No'}</span></span></button>`;
   }).join('');
   drawProgress();
 }
 
 function drawProgress() {
   const tracked = habits.filter(h => h.start <= viewDay), done = tracked.filter(h => h.yes.has(viewDay)).length;
+  $('progress').innerHTML = tracked.map((h, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('');
   const ago = drawnDay - viewDay;
   $('today').textContent = habits.length ? `${done} of ${tracked.length} done ${ago > 1 ? `${ago} days ago` : ago ? 'yesterday' : 'today'}` : 'Add your first habit, then tap it on the days you do it.';
 }
@@ -356,6 +434,15 @@ $('to-today').addEventListener('click', () => goTo(today()));
 
 /* Add, rename and delete */
 let editing = null;
+let picked = ''; // The picture chosen by hand; until then it follows the name.
+
+$('looks').innerHTML = Object.keys(ICONS).map(name => `<label><input type="radio" name="look" value="${name}" aria-label="${name}">${picture(name)}</label>`).join('');
+$('looks').addEventListener('change', event => picked = event.target.value);
+const showLook = () => {
+  const look = iconOf({ name: $('name').value, icon: picked });
+  for (const input of $('looks').querySelectorAll('input')) input.checked = input.value === look;
+};
+$('name').addEventListener('input', showLook);
 
 function openDialog(h) {
   editing = h || null;
@@ -363,9 +450,17 @@ function openDialog(h) {
   $('save').textContent = h ? 'Save' : 'Add habit';
   $('name').value = h ? h.name : '';
   $('error').textContent = '';
-  $('remove').hidden = !h;
+  $('remove').hidden = $('exact').hidden = !h;
+  picked = h?.icon || '';
+  showLook();
+  if (h) {
+    const t = totals(h);
+    $('exact-yes').value = t.yes;
+    $('exact-no').value = t.no;
+  }
   $('dialog').showModal();
-  $('name').focus();
+  // When editing, keep the keyboard closed so that everything stays in view.
+  h ? $('dialog-title').focus() : $('name').focus();
 }
 
 $('form').addEventListener('submit', event => {
@@ -374,9 +469,14 @@ $('form').addEventListener('submit', event => {
   if (!name) return $('error').textContent = 'Type a name for the habit.';
   if (habits.some(h => h !== editing && h.name.toLowerCase() === name.toLowerCase()))
     return $('error').textContent = 'You already have a habit with this name.';
-  if (editing) editing.name = name;
-  else {
-    habits.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, start: today(), yes: new Set(), addYes: 0, addNo: 0 });
+  if (editing) {
+    const exact = { yes: $('exact-yes').value, no: $('exact-no').value };
+    if (!Object.values(exact).every(v => /^\d{1,5}$/.test(v))) return $('error').textContent = 'The totals must be whole numbers from 0 to 99999.';
+    for (const kind of ['yes', 'no']) if (Number(exact[kind]) !== totals(editing)[kind]) setTotal(editing, kind, Number(exact[kind]));
+    editing.name = name;
+    if (picked) editing.icon = picked;
+  } else {
+    habits.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, start: today(), yes: new Set(), addYes: 0, addNo: 0, ...(picked && { icon: picked }) });
     viewDay = today();
     // Ask the browser not to clear the data when the device runs low on space.
     navigator.storage?.persist?.().catch(() => {});
@@ -412,15 +512,14 @@ const MIN_DAYS = 7;
 let range = 'month';
 let allPairs = false;
 
-const up = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 4l6 8H2z"/></svg>';
-const down = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 12L2 4h12z"/></svg>';
+const minus = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10"/></svg>';
+const plus = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
 
-function countField(h, kind) {
-  const label = kind === 'yes' ? 'Yes' : 'No', id = `${kind}-${esc(h.id)}`, name = esc(h.name);
-  return `<div class="count" data-id="${esc(h.id)}" data-kind="${kind}">
-    <label for="${id}"><i class="dot ${kind}"></i>${label}</label>
-    <input id="${id}" type="number" inputmode="numeric" min="0" max="99999" step="1" value="${totals(h)[kind]}" aria-label="${label} count for ${name}">
-    <div class="arrows"><button data-step="1" aria-label="Increase ${label} for ${name}">${up}</button><button data-step="-1" aria-label="Decrease ${label} for ${name}">${down}</button></div>
+function counter(h, kind) {
+  const label = kind === 'yes' ? 'Yes' : 'No', name = esc(h.name);
+  return `<div class="count ${kind}" data-id="${esc(h.id)}" data-kind="${kind}" role="group" aria-label="${label} count for ${name}">
+    <button data-step="-1" aria-label="One ${label} less for ${name}">${minus}</button><button data-step="1" aria-label="One ${label} more for ${name}">${plus}</button>
+    <output>${totals(h)[kind].toLocaleString()}</output>
   </div>`;
 }
 
@@ -436,10 +535,10 @@ function drawStats() {
     <section>
       <div class="totals"><div><strong id="sum-yes"></strong>Yes so far</div><div><strong id="sum-no"></strong>No so far</div></div>
       <h2>Your numbers</h2>
-      <p class="soft">Use the arrows or type a number. Edits change these totals, not the graphs. Today counts as a no only once the day is over.</p>
+      <p class="soft">Green is yes, red is no. Tap the right side to add one, the left side to take one away, or the pencil to type a number. This changes the totals, not the graphs. Today counts as a no only once the day is over.</p>
       ${habits.map(h => `<div class="row">
-        <div class="name"><h3>${esc(h.name)}</h3><button class="icon" data-edit="${esc(h.id)}" aria-label="Rename or delete ${esc(h.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button></div>
-        <div class="counts">${countField(h, 'yes')}${countField(h, 'no')}</div>
+        <div class="name">${picture(iconOf(h), h.name)}<h3>${esc(h.name)}</h3><button class="icon" data-edit="${esc(h.id)}" aria-label="Edit ${esc(h.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button></div>
+        <div class="counts">${counter(h, 'yes')}${counter(h, 'no')}</div>
       </div>`).join('')}
     </section>
     <section>
@@ -650,12 +749,6 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const fieldOf = el => {
-  const box = el.closest('.count');
-  return box && { h: habits.find(h => h.id === box.dataset.id), kind: box.dataset.kind, input: box.querySelector('input') };
-};
-const commit = ({ h, kind }, value) => { setTotal(h, kind, value); save(); drawSums(); };
-
 $('stats').addEventListener('click', event => {
   const b = event.target.closest('button');
   if (!b) return;
@@ -665,21 +758,14 @@ $('stats').addEventListener('click', event => {
   else if (b.dataset.edit) openDialog(habits.find(h => h.id === b.dataset.edit));
   else if (b.dataset.range) { range = b.dataset.range; drawTimeline(); }
   else if (b.dataset.step) {
-    const f = fieldOf(b), value = Math.min(99999, Math.max(0, totals(f.h)[f.kind] + Number(b.dataset.step)));
-    f.input.value = value;
-    commit(f, value);
+    const { id, kind } = b.parentElement.dataset, h = habits.find(h => h.id === id);
+    const value = Math.min(99999, Math.max(0, totals(h)[kind] + Number(b.dataset.step)));
+    setTotal(h, kind, value);
+    b.parentElement.querySelector('output').textContent = value.toLocaleString();
+    save();
+    drawSums();
   }
 });
-$('stats').addEventListener('input', event => {
-  const f = fieldOf(event.target);
-  if (f && /^\d{1,5}$/.test(f.input.value)) commit(f, Number(f.input.value));
-});
-// Leaving a field empty or invalid puts the last good number back.
-$('stats').addEventListener('change', event => {
-  const f = fieldOf(event.target);
-  if (f) f.input.value = totals(f.h)[f.kind];
-});
-
 /* Backup to a private GitHub repository. Every change is saved here first, so
    the app stays instant, and then sent as a commit to habits.json. Nothing is
    ever overwritten blindly: when GitHub holds something this device has not
@@ -702,7 +788,7 @@ function serialize(list) {
       const date = iso(day), month = date.slice(0, 7);
       yes[month] = (yes[month] ? yes[month] + ' ' : '') + Number(date.slice(8));
     }
-    return { id: h.id, name: h.name, start: iso(h.start), addYes: h.addYes || 0, addNo: h.addNo || 0, yes };
+    return { id: h.id, name: h.name, start: iso(h.start), addYes: h.addYes || 0, addNo: h.addNo || 0, ...(h.icon && { icon: h.icon }), yes };
   }) }, null, 1) + '\n';
 }
 function parse(text) {
@@ -712,7 +798,7 @@ function parse(text) {
     return n;
   };
   return JSON.parse(text).habits.map(h => ({
-    id: String(h.id), name: String(h.name), start: day(h.start), addYes: Number(h.addYes) || 0, addNo: Number(h.addNo) || 0,
+    id: String(h.id), name: String(h.name), start: day(h.start), addYes: Number(h.addYes) || 0, addNo: Number(h.addNo) || 0, ...(h.icon && { icon: String(h.icon) }),
     yes: new Set(Object.entries(h.yes).flatMap(([month, days]) => days.split(' ').map(d => day(`${month}-${d.padStart(2, '0')}`)))),
   }));
 }
@@ -733,7 +819,7 @@ function merge(before, mine, theirs) {
     used.add(m);
     if (b) {
       const h = { ...t, yes: new Set(t.yes) };
-      for (const field of ['name', 'start', 'addYes', 'addNo']) if (m[field] !== b[field]) h[field] = m[field];
+      for (const field of ['name', 'start', 'addYes', 'addNo', 'icon']) if (m[field] !== b[field]) h[field] = m[field];
       for (const d of m.yes) if (!b.yes.has(d)) h.yes.add(d);
       for (const d of b.yes) if (!m.yes.has(d)) h.yes.delete(d);
       result.push(h);
@@ -806,7 +892,7 @@ async function sync(check) {
           habits = merge(before, habits, remote.habits);
           if (!saveHere()) throw Error('This browser could not store the habits from GitHub.');
           setBase({ sha: remote.sha, text: remote.text });
-          if (!document.activeElement?.matches('.count input')) draw();
+          draw();
         }
         lastCheck = Date.now();
         look = false;

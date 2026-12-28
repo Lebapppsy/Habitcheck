@@ -3,7 +3,7 @@
 A fast yes/no habit tracker. Tap a habit when you do it: green is yes, red is no.
 
 - **Past days:** use the arrows beside the date to go back and correct a day you missed.
-- **Statistics:** yes and no totals you can edit, timelines from a week to all time, and the habits that tend to happen on the same days.
+- **Statistics:** yes and no totals (tap the right side to add one, the left side to take one away, the pencil to type), timelines from a week to all time, and the habits that tend to happen on the same days.
 - **Export:** one CSV with a row per habit: its totals, then a Yes or No for each day.
 - **Backup:** optional. Every change can be saved to a private GitHub repository of yours. Without it, clearing the browser's site data deletes your habits.
 
@@ -29,3 +29,7 @@ Tap "Set up backup" under the date. You need a private repository and a fine-gra
 - Changes are saved on the device first and sent about two seconds later, as commits to `habits.json`. Offline changes are sent the next time you are online with the app open.
 - To restore on a new phone, open the app there and connect the same repository. Habits on both sides are merged.
 - To go back to an older version, open the history of `habits.json` in that repository.
+
+## Credits
+
+The font is [Outfit](https://github.com/Outfitio/Outfit-Fonts), under the SIL Open Font License (`fonts/LICENSE.txt`).
