@@ -16,6 +16,8 @@ There is nothing to build or install. Serve the folder and open it:
 To put it online with GitHub Pages: Settings > Pages > Deploy from a branch > `main`, folder `/ (root)`.
 On a phone, open the page and choose "Add to Home screen". It then works offline.
 
+There is also an [Android app](android/README.md) with a Home screen widget. It shows this same page, keeps a full copy on the phone and syncs with the same backup.
+
 ## How counting works
 
 - A habit is tracked from the day you add it. Each finished day without a yes is a no. Today becomes a no only when the day is over.

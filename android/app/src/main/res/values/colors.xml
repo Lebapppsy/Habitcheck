@@ -1,0 +1,8 @@
+<resources>
+    <color name="background">#EEF3EE</color>
+    <color name="yes">#1B7A48</color>
+    <color name="no">#C2443C</color>
+    <color name="picture_yes">#FFE49A</color>
+    <color name="picture_no">#FFD9D3</color>
+    <color name="launcher">#15803D</color>
+</resources>
