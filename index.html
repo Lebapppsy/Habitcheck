@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Habitcheck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A fast, private yes/no habit tracker.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121513" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #121513);
+  --raised: light-dark(#f1f3f1, #1f2421);
+  --ink: light-dark(#141815, #f0f3f1);
+  --soft: light-dark(#59625c, #a3ada6);
+  --line: light-dark(#dde2de, #323a35);
+  --yes: #15803d;
+  --no: #c93a3a;
+  --trend: light-dark(#15803d, #35b56a);
+  --link: light-dark(#2a6fc9, #5b9bea);
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: calc(24px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(112px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+#stats { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
+h1 { font-size: 32px; line-height: 1.1; letter-spacing: -.02em; margin: 0; }
+h2 { font-size: 21px; line-height: 1.2; letter-spacing: -.01em; margin: 0; }
+h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; }
+.soft { color: var(--soft); font-size: 14px; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+svg { display: block; }
+
+/* Habits screen */
+#today { margin: 6px 0 22px; color: var(--soft); }
+#habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px; }
+.habit {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+  min-height: 116px; padding: 14px 16px; border-radius: 18px;
+  background: var(--no); color: #fff; text-align: left;
+}
+.habit.yes { background: var(--yes); }
+.habit:active { transform: scale(.97); }
+.habit b { font-size: 18px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
+.habit span { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.habit svg { width: 20px; height: 20px; }
+.habit .tick, .habit.yes .cross { display: none; }
+.habit.yes .tick { display: block; }
+.empty { padding: 36px 20px; border-radius: 18px; background: var(--raised); text-align: center; }
+.empty h2 { margin-bottom: 6px; }
+nav { position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); }
+nav div {
+  display: flex; gap: 10px; max-width: 860px; margin: 0 auto;
+  padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+nav .btn { flex: 1; min-height: 52px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: 14px; font-weight: 600;
+  background: var(--raised); color: var(--ink);
+}
+.btn.main { background: var(--ink); color: var(--bg); }
+.btn svg, .icon svg { width: 20px; height: 20px; }
+.icon {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px;
+  border-radius: 12px; background: none; color: var(--soft);
+}
+
+/* Statistics screen */
+.top { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
+.top .icon { margin-left: -12px; color: var(--ink); }
+.top h1 { flex: 1; font-size: 26px; }
+section { margin-bottom: 44px; }
+section > .soft { margin-top: 4px; }
+.totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 28px; }
+.totals div { padding: 14px 16px; border-radius: 18px; color: #fff; background: var(--yes); font-weight: 600; }
+.totals div + div { background: var(--no); }
+.totals strong { display: block; font-size: 40px; line-height: 1.1; letter-spacing: -.02em; }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 20px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.name { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.counts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.count { display: flex; align-items: center; border-radius: 12px; background: var(--raised); }
+.count label { padding-left: 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; background: var(--yes); flex: none; }
+.dot.no { background: var(--no); }
+.count input {
+  flex: 1; width: 64px; height: 48px; padding: 0 4px; border: 0; border-radius: 8px;
+  background: none; text-align: right; font-size: 18px; font-weight: 650;
+  appearance: textfield; -moz-appearance: textfield;
+}
+.count input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.arrows { display: flex; flex-direction: column; flex: none; }
+.arrows button { display: grid; place-items: center; width: 44px; height: 30px; background: none; color: var(--soft); }
+.arrows button:hover { color: var(--ink); }
+.arrows svg { width: 16px; height: 16px; }
+@media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+.ranges { display: flex; gap: 4px; margin: 16px 0 20px; padding: 4px; border-radius: 14px; background: var(--raised); }
+.ranges button { flex: 1 1 auto; white-space: nowrap; min-height: 44px; padding: 0 4px; border-radius: 10px; background: none; font-size: 14px; font-weight: 600; color: var(--soft); }
+.ranges button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.plot { touch-action: pan-y; }
+.plot svg { width: 100%; overflow: visible; }
+.plot text { fill: var(--soft); font-size: 12px; }
+.plot text.end { fill: var(--ink); font-size: 14px; font-weight: 650; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 28px 0 14px; font-size: 14px; color: var(--soft); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.strip { margin-bottom: 16px; }
+.strip > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.strip .soft { flex: none; }
+details { margin-top: 20px; }
+summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 0; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+.pair { margin-top: 20px; }
+.pair > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pair b { flex: none; font-variant-numeric: tabular-nums; }
+.track { height: 12px; margin: 8px 0 6px; border-radius: 4px; background: var(--raised); }
+.track i { display: block; height: 100%; min-width: 4px; border-radius: 0 4px 4px 0; background: var(--link); }
+.note { margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--raised); color: var(--soft); }
+#more { margin-top: 20px; }
+
+#tip {
+  position: fixed; z-index: 5; left: 0; top: 0; pointer-events: none; padding: 8px 12px; border-radius: 10px;
+  background: var(--ink); color: var(--bg); font-size: 13px; line-height: 1.35; white-space: pre-line;
+}
+#toast {
+  position: fixed; z-index: 6; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 8px 8px 16px; min-height: 52px; border-radius: 14px; background: var(--ink); color: var(--bg);
+}
+#toast button { min-height: 40px; padding: 0 14px; border-radius: 10px; background: none; font-weight: 700; }
+dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 20px; background: var(--bg); color: var(--ink); margin-top: 18vh; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog label { display: block; margin: 16px 0 6px; font-weight: 600; }
+dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid var(--soft); border-radius: 12px; background: var(--bg); }
+#error { min-height: 22px; margin-top: 6px; font-size: 14px; }
+.actions { display: flex; gap: 10px; margin-top: 12px; }
+.actions .btn { flex: 1; }
+#remove { width: 100%; margin-top: 10px; background: var(--no); color: #fff; }
+</style>
+</head>
+<body>
+<main id="home">
+  <h1 id="date"></h1>
+  <p id="today"></p>
+  <div id="habits"></div>
+</main>
+<nav id="bar"><div>
+  <button class="btn main" id="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add habit</button>
+  <button class="btn" id="open-stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Statistics</button>
+</div></nav>
+<main id="stats" hidden></main>
+
+<dialog id="dialog">
+  <form id="form">
+    <h2 id="dialog-title"></h2>
+    <label for="name">Habit name</label>
+    <input id="name" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="error">
+    <p id="error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn" id="cancel">Cancel</button>
+      <button class="btn main" id="save"></button>
+    </div>
+    <button type="button" class="btn" id="remove">Delete habit</button>
+  </form>
+</dialog>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const KEY = 'habitcheck';
+const DAY = 864e5;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const pct = (a, b) => Math.round(100 * a / b) + '%';
+
+/* Dates: a day is a whole number (days since 1970 on the local calendar), so
+   daylight saving changes can never skip or repeat one. */
+const today = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
+const iso = day => new Date(day * DAY).toISOString().slice(0, 10);
+const formats = {};
+const show = (day, options) =>
+  (formats[JSON.stringify(options)] ||= new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' })).format(day * DAY);
+const shortDate = day => show(day, { month: 'short', day: 'numeric' });
+
+/* Data. Each habit is { id, name, start, yes, addYes, addNo }:
+   - start: the first day it is tracked
+   - yes: the Set of days answered yes; every other finished day is a no
+   - addYes / addNo: the difference made by editing the totals by hand */
+let habits = [];
+let drawnDay = today();
+
+function load() {
+  let text = null;
+  try {
+    text = localStorage.getItem(KEY);
+    habits = text ? JSON.parse(text).habits.map(h => ({ ...h, yes: new Set(h.yes) })) : [];
+  } catch {
+    habits = [];
+    // Never overwrite data that could not be read: keep a copy first.
+    if (text) try { localStorage.setItem(`${KEY}-unreadable-${Date.now()}`, text); } catch {}
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, habits: habits.map(h => ({ ...h, yes: [...h.yes] })) }));
+  } catch {
+    toast('Could not save. This browser is blocking storage or is full.');
+  }
+}
+
+/* Today only counts as a no once the day is over. */
+function finished(h) {
+  const now = today();
+  let yes = 0;
+  for (const day of h.yes) if (day < now) yes++;
+  return { yes, no: Math.max(0, now - h.start - yes) };
+}
+function totals(h) {
+  return { yes: Math.max(0, h.yes.size + h.addYes), no: Math.max(0, finished(h).no + h.addNo) };
+}
+function setTotal(h, kind, value) {
+  if (kind === 'yes') h.addYes = value - h.yes.size;
+  else h.addNo = value - finished(h).no;
+}
+
+/* Habits screen */
+const tick = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>';
+const cross = '<svg class="cross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function drawHome() {
+  drawnDay = today();
+  $('date').textContent = show(drawnDay, { weekday: 'long', month: 'short', day: 'numeric' });
+  $('habits').innerHTML = habits.map(h => {
+    const yes = h.yes.has(drawnDay);
+    return `<button class="habit${yes ? ' yes' : ''}" data-id="${esc(h.id)}"><b>${esc(h.name)}</b><span>${tick}${cross}<span>${yes ? 'Yes' : 'No'}</span></span></button>`;
+  }).join('');
+  drawProgress();
+}
+
+function drawProgress() {
+  const done = habits.filter(h => h.yes.has(drawnDay)).length;
+  $('today').textContent = habits.length ? `${done} of ${habits.length} done today` : 'Add your first habit, then tap it on the days you do it.';
+}
+
+$('habits').addEventListener('click', event => {
+  const button = event.target.closest('.habit');
+  if (!button) return;
+  // The day changed while the app was open: show the new day instead of guessing.
+  if (today() !== drawnDay) return drawHome();
+  const h = habits.find(h => h.id === button.dataset.id);
+  const yes = !h.yes.has(drawnDay);
+  if (yes) h.yes.add(drawnDay);
+  else {
+    h.yes.delete(drawnDay);
+    h.addYes = Math.max(h.addYes, -h.yes.size);
+  }
+  button.classList.toggle('yes', yes);
+  button.lastElementChild.lastElementChild.textContent = yes ? 'Yes' : 'No';
+  drawProgress();
+  save();
+});
+
+/* Add, rename and delete */
+let editing = null;
+
+function openDialog(h) {
+  editing = h || null;
+  $('dialog-title').textContent = h ? 'Edit habit' : 'Add a habit';
+  $('save').textContent = h ? 'Save' : 'Add habit';
+  $('name').value = h ? h.name : '';
+  $('error').textContent = '';
+  $('remove').hidden = !h;
+  $('dialog').showModal();
+  $('name').focus();
+}
+
+$('form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = $('name').value.trim();
+  if (!name) return $('error').textContent = 'Type a name for the habit.';
+  if (habits.some(h => h !== editing && h.name.toLowerCase() === name.toLowerCase()))
+    return $('error').textContent = 'You already have a habit with this name.';
+  if (editing) editing.name = name;
+  else {
+    habits.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, start: today(), yes: new Set(), addYes: 0, addNo: 0 });
+    // Ask the browser not to clear the data when the device runs low on space.
+    navigator.storage?.persist?.().catch(() => {});
+  }
+  save();
+  $('dialog').close();
+  draw();
+});
+
+$('remove').addEventListener('click', () => {
+  const h = editing, at = habits.indexOf(h);
+  habits.splice(at, 1);
+  save();
+  $('dialog').close();
+  draw();
+  toast(`Deleted "${h.name}"`, () => { habits.splice(at, 0, h); save(); draw(); });
+});
+$('cancel').addEventListener('click', () => $('dialog').close());
+$('add').addEventListener('click', () => openDialog());
+
+let toastTimer;
+function toast(message, undo) {
+  $('toast').innerHTML = `<span>${esc(message)}</span>${undo ? '<button>Undo</button>' : ''}`;
+  $('toast').hidden = false;
+  if (undo) $('toast').lastElementChild.onclick = () => { $('toast').hidden = true; undo(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 7000);
+}
+
+/* Statistics screen */
+const RANGES = { week: ['Week', 7], month: ['Month', 30], quarter: ['3 months', 91], year: ['Year', 365], all: ['All', Infinity] };
+const MIN_DAYS = 7;
+let range = 'month';
+let allPairs = false;
+
+const up = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 4l6 8H2z"/></svg>';
+const down = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 12L2 4h12z"/></svg>';
+
+function countField(h, kind) {
+  const label = kind === 'yes' ? 'Yes' : 'No', id = `${kind}-${esc(h.id)}`, name = esc(h.name);
+  return `<div class="count" data-id="${esc(h.id)}" data-kind="${kind}">
+    <label for="${id}"><i class="dot ${kind}"></i>${label}</label>
+    <input id="${id}" type="number" inputmode="numeric" min="0" max="99999" step="1" value="${totals(h)[kind]}" aria-label="${label} count for ${name}">
+    <div class="arrows"><button data-step="1" aria-label="Increase ${label} for ${name}">${up}</button><button data-step="-1" aria-label="Decrease ${label} for ${name}">${down}</button></div>
+  </div>`;
+}
+
+function drawStats() {
+  drawnDay = today();
+  $('stats').innerHTML = `
+    <div class="top">
+      <button class="icon" id="back" aria-label="Back to habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h1>Statistics</h1>
+      ${habits.length ? '<button class="btn" id="export">Export CSV</button>' : ''}
+    </div>
+    ${habits.length ? `
+    <section>
+      <div class="totals"><div><strong id="sum-yes"></strong>Yes so far</div><div><strong id="sum-no"></strong>No so far</div></div>
+      <h2>Your numbers</h2>
+      <p class="soft">Use the arrows or type a number. Edits change these totals, not the graphs. Today counts as a no only once the day is over.</p>
+      ${habits.map(h => `<div class="row">
+        <div class="name"><h3>${esc(h.name)}</h3><button class="icon" data-edit="${esc(h.id)}" aria-label="Rename or delete ${esc(h.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button></div>
+        <div class="counts">${countField(h, 'yes')}${countField(h, 'no')}</div>
+      </div>`).join('')}
+    </section>
+    <section>
+      <h2>Timeline</h2>
+      <div class="ranges" role="group" aria-label="Timeline length">${Object.entries(RANGES).map(([key, [label]]) => `<button data-range="${key}">${label}</button>`).join('')}</div>
+      <div id="timeline"></div>
+    </section>
+    <section>
+      <h2>Habits that go together</h2>
+      <p class="soft">Pairs you tend to do on the same days. 1.00 means always together. Only positive links are shown.</p>
+      <div id="pairs"></div>
+    </section>` : '<div class="empty"><h2>Nothing to count yet</h2><p class="soft">Add a habit and your numbers and graphs will show up here.</p></div>'}`;
+  if (!habits.length) return;
+  drawSums();
+  drawTimeline();
+  drawPairs();
+}
+
+function drawSums() {
+  const all = habits.map(totals);
+  $('sum-yes').textContent = all.reduce((n, t) => n + t.yes, 0).toLocaleString();
+  $('sum-no').textContent = all.reduce((n, t) => n + t.no, 0).toLocaleString();
+}
+
+/* Splits the chosen range into days, weeks or months, whichever stays readable. */
+function periods() {
+  const now = today(), first = Math.min(now, ...habits.map(h => h.start));
+  const from = Math.min(now - 6, Math.max(first, now - RANGES[range][1] + 1));
+  const span = now - from + 1, list = [];
+  if (span <= 31) {
+    for (let d = from; d <= now; d++)
+      list.push({ from: d, to: d, tick: span <= 7 ? show(d, { weekday: 'short' }) : shortDate(d), label: d === now ? 'Today so far' : show(d, { weekday: 'short', month: 'short', day: 'numeric' }) });
+  } else if (span <= 125) {
+    for (let to = now - 1; to >= from; to -= 7) {
+      const start = Math.max(from, to - 6);
+      list.unshift({ from: start, to, tick: shortDate(start), label: start === to ? shortDate(to) : `${shortDate(start)} - ${shortDate(to)}` });
+    }
+  } else {
+    for (let start = from; start < now;) {
+      const d = new Date(start * DAY);
+      const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / DAY;
+      list.push({ from: start, to: Math.min(next, now) - 1, tick: show(start, span > 700 ? { month: 'short', year: 'numeric' } : { month: 'short' }), label: show(start, { month: 'long', year: 'numeric' }) });
+      start = next;
+    }
+  }
+  return list;
+}
+
+function tally(h, period) {
+  let yes = 0, no = 0;
+  for (let d = Math.max(period.from, h.start); d <= period.to; d++) h.yes.has(d) ? yes++ : no++;
+  return { yes, no };
+}
+
+function drawTimeline() {
+  for (const b of document.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', b.dataset.range === range);
+  const list = periods(), now = today(), box = $('timeline');
+  const open = box.querySelector('details')?.open;
+  const rows = habits.map(h => list.map(p => tally(h, p)));
+  const all = list.map((p, i) => rows.reduce((t, r) => ({ yes: t.yes + r[i].yes, no: t.no + r[i].no }), { yes: 0, no: 0 }));
+  const width = box.clientWidth, daily = list.at(-1).to === now;
+
+  box.innerHTML = `
+    <h3>Share of habits done</h3>
+    <div class="plot" id="line"></div>
+    <div class="legend"><span><i class="dot"></i>Yes</span><span><i class="dot no"></i>No</span></div>
+    ${habits.map((h, i) => {
+      const yes = rows[i].reduce((n, t) => n + t.yes, 0), days = rows[i].reduce((n, t) => n + t.yes + t.no, 0) - (daily && !h.yes.has(now) ? 1 : 0);
+      return `<div class="strip"><div><h3>${esc(h.name)}</h3><span class="soft">${days ? `${yes} of ${plural(days, 'day')}` : 'No finished days yet'}</span></div><div class="plot" data-strip="${i}"></div></div>`;
+    }).join('')}
+    <details${open ? ' open' : ''}><summary>Show as a table</summary><table><thead><tr><th>When</th><th>Yes</th><th>No</th><th>Done</th></tr></thead><tbody>
+    ${list.map((p, i) => ({ p, t: all[i] })).filter(x => x.t.yes + x.t.no).reverse().map(({ p, t }) => `<tr><td>${p.label}</td><td>${t.yes}</td><td>${t.no}</td><td>${pct(t.yes, t.yes + t.no)}</td></tr>`).join('')}
+    </tbody></table></details>`;
+
+  drawLine($('line'), list, all, width);
+  for (const el of box.querySelectorAll('[data-strip]')) drawStrip(el, list, rows[el.dataset.strip], width, daily);
+}
+
+function drawLine(el, list, all, width) {
+  const height = 210, left = 40, right = 12, top = 28, bottom = 28;
+  const x = i => left + (width - left - right) * i / Math.max(1, list.length - 1);
+  const y = v => top + (height - top - bottom) * (1 - v);
+  const points = all.map((t, i) => ({ i, v: t.yes / (t.yes + t.no) })).filter(p => !isNaN(p.v));
+  const path = points.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
+  const last = points.at(-1);
+  const step = Math.max(1, Math.ceil(list.length / Math.floor((width - left) / 62)));
+  const dot = p => `<circle cx="${x(p.i)}" cy="${y(p.v)}" r="5" fill="var(--trend)" stroke="var(--bg)" stroke-width="2"/>`;
+  const end = Math.round(last.v * 100) + '%';
+  el.innerHTML = `<svg height="${height}" role="img" aria-label="Share of habits done over time, latest ${end}. The table below has every value.">
+    ${[0, .5, 1].map(v => `<line x1="${left}" x2="${width}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`).join('')}
+    ${list.map((p, i) => (list.length - 1 - i) % step ? '' : `<text x="${x(i)}" y="${height - 6}" text-anchor="${i === list.length - 1 ? 'end' : 'middle'}">${p.tick}</text>`).join('')}
+    <path d="${path}L${x(last.i)} ${y(0)}L${x(points[0].i)} ${y(0)}Z" fill="var(--trend)" opacity=".14"/>
+    <path d="${path}" fill="none" stroke="var(--trend)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <g class="mark">${dot(last)}</g>
+    <text class="end" x="${Math.min(x(last.i) + 5, width)}" y="${y(last.v) - 12}" text-anchor="end">${end}</text></svg>`;
+  hover(el, px => {
+    const p = points.reduce((a, b) => Math.abs(x(b.i) - px) < Math.abs(x(a.i) - px) ? b : a);
+    el.querySelector('.mark').innerHTML = `<line x1="${x(p.i)}" x2="${x(p.i)}" y1="${top}" y2="${y(0)}" stroke="var(--soft)"/>${dot(p)}`;
+    const t = all[p.i];
+    return `${pct(t.yes, t.yes + t.no)} done\n${list[p.i].label}\n${t.yes} yes, ${t.no} no`;
+  }, () => el.querySelector('.mark').innerHTML = dot(last));
+}
+
+/* One column per day, week or month. Green grows from the bottom, red fills the
+   rest. A single missed day is a short stub, so it reads without color too. */
+function drawStrip(el, list, row, width, daily) {
+  const height = 32, slot = width / list.length, gap = slot < 6 ? 1 : 2, w = Math.max(1, slot - gap), rx = Math.min(4, w / 3);
+  const bar = (i, y, h, color) => `<rect x="${(i * slot).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="var(--${color})"/>`;
+  const yes = row.reduce((n, t) => n + t.yes, 0), pending = i => daily && i === list.length - 1 && !row[i].yes;
+  const days = row.reduce((n, t, i) => n + t.yes + (pending(i) ? 0 : t.no), 0);
+  el.innerHTML = `<svg height="${height}" role="img" aria-label="Yes on ${yes} of ${plural(days, 'day')}">${row.map((t, i) => {
+    const n = t.yes + t.no;
+    if (!n || pending(i)) return bar(i, height - 4, 4, 'line');
+    if (daily) return t.yes ? bar(i, 0, height, 'yes') : bar(i, height - 12, 12, 'no');
+    if (!t.yes || !t.no) return bar(i, 0, height, t.yes ? 'yes' : 'no');
+    const h = Math.min(height - 5, Math.max(3, (height - 2) * t.yes / n));
+    return bar(i, height - h, h, 'yes') + bar(i, 0, height - h - 2, 'no');
+  }).join('')}</svg>`;
+  hover(el, px => {
+    const i = Math.min(list.length - 1, Math.max(0, Math.floor(px / slot))), t = row[i], n = t.yes + t.no;
+    const value = !n ? 'Not tracked yet' : pending(i) ? 'Not done yet' : daily ? (t.yes ? 'Yes' : 'No') : `${t.yes} yes, ${t.no} no`;
+    return `${value}\n${list[i].label}`;
+  });
+}
+
+function hover(el, text, leave) {
+  const tip = $('tip');
+  const move = e => {
+    const box = el.getBoundingClientRect();
+    tip.textContent = text(e.clientX - box.left);
+    tip.hidden = false;
+    const x = Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, e.clientX - tip.offsetWidth / 2));
+    const y = Math.max(8, box.top - tip.offsetHeight - 4);
+    tip.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  const out = () => { tip.hidden = true; leave?.(); };
+  el.addEventListener('pointerdown', move);
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerleave', out);
+  el.addEventListener('pointercancel', out);
+}
+
+/* Correlation of two yes/no habits (the phi coefficient, which is Pearson's r
+   for yes/no data) over the finished days on which both were tracked. */
+function correlate(a, b) {
+  const now = today(), from = Math.max(a.start, b.start), days = now - from;
+  if (days < MIN_DAYS) return null;
+  let both = 0, onlyA = 0, onlyB = 0, neither = 0;
+  for (let d = from; d < now; d++) {
+    if (a.yes.has(d)) b.yes.has(d) ? both++ : onlyA++;
+    else b.yes.has(d) ? onlyB++ : neither++;
+  }
+  const spread = Math.sqrt((both + onlyA) * (onlyB + neither) * (both + onlyB) * (onlyA + neither));
+  if (!spread) return null; // One of them never changes, so there is nothing to compare.
+  return { a, b, days, r: (both * neither - onlyA * onlyB) / spread, withA: pct(both, both + onlyA), without: pct(onlyB, onlyB + neither) };
+}
+
+function drawPairs() {
+  const found = [];
+  let compared = 0;
+  habits.forEach((a, i) => habits.slice(i + 1).forEach(b => {
+    const c = correlate(a, b);
+    if (!c) return;
+    compared++;
+    if (c.r >= .005) found.push(c);
+  }));
+  found.sort((p, q) => q.r - p.r);
+  const longest = Math.max(0, ...habits.map(h => today() - h.start));
+  if (!found.length) {
+    $('pairs').innerHTML = `<p class="note">${
+      habits.length < 2 ? 'Add a second habit to see which ones go together.'
+      : compared ? 'No positive links between your habits so far.'
+      : longest < MIN_DAYS ? `Links appear after ${MIN_DAYS} finished days. You have ${longest} so far.`
+      : `Links appear once two habits share ${MIN_DAYS} finished days, with both yes and no answers for each.`}</p>`;
+    return;
+  }
+  const strength = r => r >= .5 ? 'strong' : r >= .3 ? 'medium' : 'weak';
+  $('pairs').innerHTML = found.slice(0, allPairs ? undefined : 8).map(c => `<div class="pair">
+      <div><h3>${esc(c.a.name)} + ${esc(c.b.name)}</h3><b>${c.r.toFixed(2)}</b></div>
+      <div class="track"><i style="width:${(c.r * 100).toFixed(1)}%"></i></div>
+      <p class="soft">${esc(c.b.name)}: ${c.withA} of days with ${esc(c.a.name)}, ${c.without} without. A ${strength(c.r)} link over ${plural(c.days, 'day')}${c.days < 30 ? ', still early' : ''}.</p>
+    </div>`).join('') + (found.length > 8 && !allPairs ? `<button class="btn" id="more">Show all ${found.length} links</button>` : '');
+}
+
+/* CSV: one row per habit, with the totals first and then one column per day. */
+function csv() {
+  const now = today(), first = Math.min(now, ...habits.map(h => h.start)), days = [];
+  for (let d = first; d <= now; d++) days.push(d);
+  const cell = v => {
+    let s = String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // Stops spreadsheets from running a name as a formula.
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = [['Habit', 'Yes', 'No', 'Tracked since', ...days.map(iso)]];
+  for (const h of habits) {
+    const t = totals(h);
+    rows.push([h.name, t.yes, t.no, iso(h.start), ...days.map(d => h.yes.has(d) ? 'Yes' : d < h.start || d === now ? '' : 'No')]);
+  }
+  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+function exportCsv() {
+  const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `habits-${iso(today())}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const fieldOf = el => {
+  const box = el.closest('.count');
+  return box && { h: habits.find(h => h.id === box.dataset.id), kind: box.dataset.kind, input: box.querySelector('input') };
+};
+const commit = ({ h, kind }, value) => { setTotal(h, kind, value); save(); drawSums(); };
+
+$('stats').addEventListener('click', event => {
+  const b = event.target.closest('button');
+  if (!b) return;
+  if (b.id === 'back') cameFromHome ? history.back() : location.hash = '';
+  else if (b.id === 'export') exportCsv();
+  else if (b.id === 'more') { allPairs = true; drawPairs(); }
+  else if (b.dataset.edit) openDialog(habits.find(h => h.id === b.dataset.edit));
+  else if (b.dataset.range) { range = b.dataset.range; drawTimeline(); }
+  else if (b.dataset.step) {
+    const f = fieldOf(b), value = Math.min(99999, Math.max(0, totals(f.h)[f.kind] + Number(b.dataset.step)));
+    f.input.value = value;
+    commit(f, value);
+  }
+});
+$('stats').addEventListener('input', event => {
+  const f = fieldOf(event.target);
+  if (f && /^\d{1,5}$/.test(f.input.value)) commit(f, Number(f.input.value));
+});
+// Leaving a field empty or invalid puts the last good number back.
+$('stats').addEventListener('change', event => {
+  const f = fieldOf(event.target);
+  if (f) f.input.value = totals(f.h)[f.kind];
+});
+
+/* Moving between the two screens (the phone's back button works too) */
+let cameFromHome = false;
+$('open-stats').addEventListener('click', () => { cameFromHome = true; location.hash = 'stats'; });
+
+const onStats = () => location.hash === '#stats';
+function draw() {
+  $('home').hidden = $('bar').hidden = onStats();
+  $('stats').hidden = !onStats();
+  $('tip').hidden = true;
+  onStats() ? drawStats() : drawHome();
+}
+addEventListener('hashchange', () => { if (!onStats()) cameFromHome = false; draw(); scrollTo(0, 0); });
+
+let width = innerWidth;
+addEventListener('resize', () => {
+  if (innerWidth === width) return;
+  width = innerWidth;
+  if (onStats() && habits.length) drawTimeline();
+});
+
+// Start a fresh day at midnight, or when coming back to the app the next morning.
+const checkDay = () => { if (!document.hidden && !$('dialog').open && today() !== drawnDay) draw(); };
+document.addEventListener('visibilitychange', checkDay);
+setInterval(checkDay, 30000);
+// Keep a second open tab in step.
+addEventListener('storage', event => { if (event.key === KEY && !$('dialog').open) { load(); draw(); } });
+
+load();
+draw();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
