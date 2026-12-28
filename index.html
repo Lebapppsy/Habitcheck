@@ -51,6 +51,11 @@ button { border: 0; cursor: pointer; touch-action: manipulation; }
 svg { display: block; }
 
 /* Habits screen */
+#day { display: flex; align-items: center; gap: 4px; }
+#day h1 { flex: 1; }
+#day .icon { background: var(--raised); color: var(--ink); }
+#day .icon:disabled { opacity: .35; cursor: default; }
+#to-today { width: 100%; margin-top: 12px; }
 #today { margin: 6px 0 0; color: var(--soft); }
 #backup-status { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; padding: 0; background: none; color: var(--soft); font-size: 14px; }
 #backup-status i { width: 10px; height: 10px; border-radius: 50%; background: var(--trend); }
@@ -174,8 +179,13 @@ dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid v
 </head>
 <body>
 <main id="home">
-  <h1 id="date"></h1>
-  <p id="today"></p>
+  <div id="day">
+    <h1 id="date"></h1>
+    <button class="icon" id="earlier" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="icon" id="next" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <p id="today" aria-live="polite"></p>
+  <button class="btn" id="to-today" hidden>Back to today</button>
   <button id="backup-status"><i aria-hidden="true"></i><span></span></button>
   <div id="habits"></div>
 </main>
@@ -248,6 +258,7 @@ const shortDate = day => show(day, { month: 'short', day: 'numeric' });
    - addYes / addNo: the difference made by editing the totals by hand */
 let habits = [];
 let drawnDay = today();
+let viewDay = drawnDay; // The day shown on the habits screen: today, or an earlier one being corrected.
 let intact = false; // False when nothing readable was stored here.
 
 function load() {
@@ -298,18 +309,26 @@ const tick = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentC
 const cross = '<svg class="cross" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 function drawHome() {
-  drawnDay = today();
-  $('date').textContent = show(drawnDay, { weekday: 'long', month: 'short', day: 'numeric' });
-  $('habits').innerHTML = habits.map(h => {
-    const yes = h.yes.has(drawnDay);
+  const now = today(), first = Math.min(now, ...habits.map(h => h.start));
+  // A new day always opens on today.
+  viewDay = now !== drawnDay ? now : Math.min(now, Math.max(first, viewDay));
+  drawnDay = now;
+  const past = viewDay < now, otherYear = iso(viewDay).slice(0, 4) !== iso(now).slice(0, 4);
+  $('date').textContent = show(viewDay, { weekday: 'short', month: 'short', day: 'numeric', ...(otherYear && { year: 'numeric' }) });
+  $('earlier').disabled = viewDay <= first;
+  $('next').disabled = !past;
+  $('to-today').hidden = !past;
+  $('habits').innerHTML = habits.filter(h => h.start <= viewDay).map(h => {
+    const yes = h.yes.has(viewDay);
     return `<button class="habit${yes ? ' yes' : ''}" data-id="${esc(h.id)}"><b>${esc(h.name)}</b><span>${tick}${cross}<span>${yes ? 'Yes' : 'No'}</span></span></button>`;
   }).join('');
   drawProgress();
 }
 
 function drawProgress() {
-  const done = habits.filter(h => h.yes.has(drawnDay)).length;
-  $('today').textContent = habits.length ? `${done} of ${habits.length} done today` : 'Add your first habit, then tap it on the days you do it.';
+  const tracked = habits.filter(h => h.start <= viewDay), done = tracked.filter(h => h.yes.has(viewDay)).length;
+  const ago = drawnDay - viewDay;
+  $('today').textContent = habits.length ? `${done} of ${tracked.length} done ${ago > 1 ? `${ago} days ago` : ago ? 'yesterday' : 'today'}` : 'Add your first habit, then tap it on the days you do it.';
 }
 
 $('habits').addEventListener('click', event => {
@@ -318,10 +337,10 @@ $('habits').addEventListener('click', event => {
   // The day changed while the app was open: show the new day instead of guessing.
   if (today() !== drawnDay) return drawHome();
   const h = habits.find(h => h.id === button.dataset.id);
-  const yes = !h.yes.has(drawnDay);
-  if (yes) h.yes.add(drawnDay);
+  const yes = !h.yes.has(viewDay);
+  if (yes) h.yes.add(viewDay);
   else {
-    h.yes.delete(drawnDay);
+    h.yes.delete(viewDay);
     h.addYes = Math.max(h.addYes, -h.yes.size);
   }
   button.classList.toggle('yes', yes);
@@ -329,6 +348,11 @@ $('habits').addEventListener('click', event => {
   drawProgress();
   save();
 });
+
+const goTo = day => { viewDay = day; drawHome(); };
+$('earlier').addEventListener('click', () => goTo(viewDay - 1));
+$('next').addEventListener('click', () => goTo(viewDay + 1));
+$('to-today').addEventListener('click', () => goTo(today()));
 
 /* Add, rename and delete */
 let editing = null;
@@ -353,6 +377,7 @@ $('form').addEventListener('submit', event => {
   if (editing) editing.name = name;
   else {
     habits.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, start: today(), yes: new Set(), addYes: 0, addNo: 0 });
+    viewDay = today();
     // Ask the browser not to clear the data when the device runs low on space.
     navigator.storage?.persist?.().catch(() => {});
   }
@@ -400,7 +425,7 @@ function countField(h, kind) {
 }
 
 function drawStats() {
-  drawnDay = today();
+  if (today() !== drawnDay) viewDay = drawnDay = today();
   $('stats').innerHTML = `
     <div class="top">
       <button class="icon" id="back" aria-label="Back to habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
