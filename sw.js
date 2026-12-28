@@ -1,7 +1,7 @@
 // Opens the app from the device straight away, even offline, and fetches any
 // newer version in the background for the next time it is opened.
 const CACHE = 'habitcheck';
-const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['./', 'manifest.webmanifest', 'fonts/outfit-latin.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   self.skipWaiting();
