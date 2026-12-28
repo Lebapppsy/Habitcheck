@@ -24,20 +24,31 @@
 }
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#eef3ee, #101512);
-  --raised: light-dark(#ffffff, #1d2420);
-  --ink: light-dark(#141815, #f0f3f1);
-  --soft: light-dark(#525d56, #a3ada6);
-  --line: light-dark(#d3dcd4, #323b35);
+  --bg: #eef3ee;
+  --raised: #ffffff;
+  --ink: #141815;
+  --soft: #525d56;
+  --line: #d3dcd4;
   --yes: #1b7a48;
   --no: #c2443c;
-  --yes-faded: light-dark(#bfe0ca, #1f4a31);
-  --no-faded: light-dark(#f2c6c1, #5a2a27);
-  --trend: light-dark(#15803d, #35b56a);
-  --link: light-dark(#2a6fc9, #5b9bea);
+  --yes-faded: #bfe0ca;
+  --no-faded: #f2c6c1;
+  --trend: #15803d;
+  --link: #2a6fc9;
 }
-:root[data-theme=light] { color-scheme: light; }
-:root[data-theme=dark] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101512;
+    --raised: #1d2420;
+    --ink: #f0f3f1;
+    --soft: #a3ada6;
+    --line: #323b35;
+    --yes-faded: #1f4a31;
+    --no-faded: #5a2a27;
+    --trend: #35b56a;
+    --link: #5b9bea;
+  }
+}
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 body {
@@ -195,7 +206,10 @@ dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 #backup h2 { margin-bottom: 8px; }
 #backup-problem { margin-top: 12px; }
 #backup-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
-#disconnect { width: 100%; margin-top: 10px; }
+#join-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
+.wide { width: 100%; margin-top: 10px; }
+#pair-code { display: block; margin-top: 8px; font-size: 30px; line-height: 1.2; letter-spacing: .06em; }
+#join-code { font-size: 22px; letter-spacing: .06em; text-transform: uppercase; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog label { display: block; margin: 16px 0 6px; font-weight: 600; }
 dialog input:not([type=radio]) { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid var(--soft); border-radius: 12px; background: var(--bg); }
@@ -255,7 +269,7 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 <dialog id="backup" aria-labelledby="backup-title">
   <h2 id="backup-title">Backup to GitHub</h2>
   <form id="setup">
-    <p class="soft">Saves every change to a private repository that only you can see. You set this up once on each device.</p>
+    <p class="soft">Saves every change to a private repository that only you can see. You set this up once. To add another device later, use "Connect another device" here on this one.</p>
     <ol>
       <li><a href="https://github.com/new?name=habitcheck-data&amp;visibility=private" target="_blank" rel="noopener">Create a private repository</a> named habitcheck-data. Skip this if you already have it.</li>
       <li><a href="https://github.com/settings/personal-access-tokens/new?name=Habitcheck&amp;description=Saves+my+habits&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">Create a token</a>. Under "Repository access", choose "Only select repositories" and pick habitcheck-data.</li>
@@ -272,8 +286,28 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
     <p class="soft" id="backup-where"></p>
     <p id="backup-problem"></p>
     <div class="actions"><button class="btn" id="backup-close">Close</button><button class="btn main" id="backup-retry">Save now</button></div>
-    <button class="btn" id="disconnect">Disconnect</button>
+    <button class="btn wide" id="pair">Connect another device or browser</button>
+    <div id="pair-steps" hidden>
+      <ol>
+        <li>Send this link to your other device, or paste it into your other browser.
+          <span class="actions"><button class="btn" id="pair-share">Share link</button><button class="btn" id="pair-copy">Copy link</button></span>
+          <input id="pair-link" readonly aria-label="Link" hidden></li>
+        <li>Open it there and type this code. Don't send the code along with the link.
+          <strong id="pair-code"></strong></li>
+      </ol>
+    </div>
+    <button class="btn wide" id="disconnect">Disconnect</button>
   </div>
+</dialog>
+<dialog id="join" aria-labelledby="join-title">
+  <h2 id="join-title">Connect this device</h2>
+  <form id="join-form">
+    <p class="soft">Your habits will show up here and stay in sync. Type the code shown on your other device.</p>
+    <label for="join-code">Code</label>
+    <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+    <p id="join-error" role="alert"></p>
+    <div class="actions"><button type="button" class="btn" id="join-cancel">Cancel</button><button class="btn main">Connect</button></div>
+  </form>
 </dialog>
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
@@ -819,12 +853,14 @@ function merge(before, mine, theirs) {
     used.add(m);
     if (b) {
       const h = { ...t, yes: new Set(t.yes) };
-      for (const field of ['name', 'start', 'addYes', 'addNo', 'icon']) if (m[field] !== b[field]) h[field] = m[field];
+      for (const field of ['name', 'start', 'icon']) if (m[field] !== b[field]) h[field] = m[field];
+      // Counts changed on both devices add up instead of one replacing the other.
+      for (const field of ['addYes', 'addNo']) h[field] = (t[field] || 0) + (m[field] || 0) - (b[field] || 0);
       for (const d of m.yes) if (!b.yes.has(d)) h.yes.add(d);
       for (const d of b.yes) if (!m.yes.has(d)) h.yes.delete(d);
       result.push(h);
     } else {
-      result.push({ ...t, start: Math.min(m.start, t.start), addYes: m.addYes || t.addYes, addNo: m.addNo || t.addNo, yes: new Set([...t.yes, ...m.yes]) });
+      result.push({ ...t, start: Math.min(m.start, t.start), addYes: t.addYes || m.addYes, addNo: t.addNo || m.addNo, yes: new Set([...t.yes, ...m.yes]) });
     }
   }
   for (const m of mine) {
@@ -925,8 +961,8 @@ function later(delay, check) {
 }
 
 function drawBackup() {
-  const state = !account ? 'Not backed up. Set up backup' : offline ? 'Offline. Will save to GitHub later' : problem ? 'Backup needs attention' : syncing || unsaved() ? 'Saving to GitHub...' : 'Saved to GitHub';
-  const kind = !account || (problem && !offline) ? 'bad' : offline || syncing || unsaved() ? 'busy' : 'good';
+  const state = !account ? 'Only on this device. Set up backup' : offline ? 'Offline. Will save to GitHub later' : problem ? 'Backup needs attention' : unsaved() ? 'Saving to GitHub...' : 'Saved to GitHub';
+  const kind = !account || (problem && !offline) ? 'bad' : offline || unsaved() ? 'busy' : 'good';
   const button = $('backup-status');
   button.className = kind;
   if (button.lastElementChild.textContent !== state) button.lastElementChild.textContent = state;
@@ -950,44 +986,125 @@ $('backup-close').addEventListener('click', () => $('backup').close());
 $('backup-cancel').addEventListener('click', () => $('backup').close());
 $('backup-retry').addEventListener('click', () => { $('backup').close(); sync(true); });
 $('disconnect').addEventListener('click', () => {
+  // Remembered so that connecting the same repository again, for example with a
+  // new token, still sends what changed here in the meantime.
+  if (base) setBase({ ...base, repo: account.repo });
   account = null;
   problem = '';
   offline = false;
   store.set(`${KEY}-github`, null);
-  setBase(null);
   $('backup').close();
   drawBackup();
   toast('Backup is off. What is already on GitHub stays there.');
 });
 
-$('setup').addEventListener('submit', async event => {
+async function connect(who) {
+  const response = await github('', {}, who);
+  if (response.status === 404) throw Error('GitHub cannot find this repository. Check the name, and that the token is allowed to use it.');
+  if (!response.ok) throw Error(`GitHub answered with error ${response.status}. Try again.`);
+  if (!(await response.json()).private) throw Error('This repository is public, so anyone could read your habits. Use a private one.');
+  if (!store.set(`${KEY}-github`, who)) throw Error('This browser is blocking storage, so the connection cannot be remembered.');
+  if ((account || base)?.repo !== who.repo) setBase(null);
+  account = who;
+  problem = '';
+  offline = false;
+}
+
+/* Runs a connect form: shows progress and errors, then closes it and syncs. */
+async function submitConnect(event, dialog, message, details) {
   event.preventDefault();
-  const fail = text => $('backup-error').textContent = text;
-  const repo = $('repo').value.trim().replace(/^https:\/\/github\.com\//i, '').replace(/(\.git)?\/*$/, '');
-  const token = $('token').value.trim();
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail('Type the repository as owner/name.');
-  if (!/^[\w-]+$/.test(token)) return fail('Paste the token from GitHub.');
-  const who = { repo, token };
-  $('connect').disabled = true;
-  fail('Connecting...');
+  const button = event.submitter || event.target.querySelector('.main');
+  button.disabled = true;
+  message.textContent = 'Connecting...';
   try {
-    const response = await github('', {}, who);
-    if (response.status === 404) throw Error('GitHub cannot find this repository. Check the name, and that the token is allowed to use it.');
-    if (!response.ok) throw Error(`GitHub answered with error ${response.status}. Try again.`);
-    if (!(await response.json()).private) throw Error('This repository is public, so anyone could read your habits. Use a private one.');
-    if (!store.set(`${KEY}-github`, who)) throw Error('This browser is blocking storage, so the connection cannot be remembered.');
-    account = who;
-    problem = '';
-    setBase(null);
-    $('token').value = '';
-    $('backup').close();
+    await connect(await details());
+    event.target.reset();
+    message.textContent = '';
+    dialog.close();
     sync(true);
   } catch (error) {
-    fail(error.offline ? 'No connection. Try again when you are online.' : error.message);
+    message.textContent = error.offline ? 'No connection. Try again when you are online.' : error.message;
   } finally {
-    $('connect').disabled = false;
+    button.disabled = false;
+  }
+}
+
+$('setup').addEventListener('submit', event => submitConnect(event, $('backup'), $('backup-error'), () => {
+  const repo = $('repo').value.trim().replace(/^https:\/\/github\.com\//i, '').replace(/(\.git)?\/*$/, '');
+  const token = $('token').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw Error('Type the repository as owner/name.');
+  if (!/^[\w-]+$/.test(token)) throw Error('Paste the token from GitHub.');
+  return { repo, token };
+}));
+
+/* Connecting another device. The link carries the connection encrypted with a
+   code that is only shown on screen, so the link alone is useless to others.
+   Everything after # stays in the browser and is never sent to a server. */
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function keyFrom(code, salt) {
+  const secret = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, secret, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(who, code) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFrom(code, salt), new TextEncoder().encode(JSON.stringify(who)));
+  return btoa(String.fromCharCode(...salt, ...iv, ...new Uint8Array(data))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function unseal(text, code) {
+  try {
+    const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(16, 28) }, await keyFrom(code, bytes.slice(0, 16)), bytes.slice(28));
+    const { repo, token } = JSON.parse(new TextDecoder().decode(data));
+    return { repo, token };
+  } catch {
+    throw Error('This code does not fit the link. Check the code, or create a new link on your other device.');
+  }
+}
+
+let pairLink = '';
+$('pair').addEventListener('click', async () => {
+  $('pair').disabled = true;
+  // 32 letters divide 256 evenly, so every letter is equally likely.
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), n => LETTERS[n % 32]).join('');
+  pairLink = `${location.origin}${location.pathname}#connect-${await seal(account, code)}`;
+  $('pair-code').textContent = `${code.slice(0, 4)} ${code.slice(4)}`;
+  $('pair-steps').hidden = false;
+  $('pair').hidden = true;
+  $('pair').disabled = false;
+});
+$('pair-share').hidden = !navigator.share;
+$('pair-share').addEventListener('click', () => navigator.share({ title: 'Habitcheck', url: pairLink }).catch(() => {}));
+$('pair-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(pairLink);
+    $('pair-copy').textContent = 'Copied';
+  } catch {
+    $('pair-link').hidden = false;
+    $('pair-link').value = pairLink;
+    $('pair-link').select();
   }
 });
+$('backup').addEventListener('close', () => {
+  $('pair-steps').hidden = $('pair-link').hidden = true;
+  $('pair').hidden = false;
+  $('pair-copy').textContent = 'Copy link';
+  $('pair-code').textContent = $('pair-link').value = pairLink = '';
+});
+
+let received = '';
+function checkLink() {
+  const found = location.hash.match(/^#connect-([\w-]+)$/);
+  if (!found) return false;
+  received = found[1];
+  history.replaceState(null, '', location.pathname);
+  for (const open of document.querySelectorAll('dialog[open]')) open.close();
+  $('join-error').textContent = '';
+  $('join').showModal();
+  return true;
+}
+$('join-form').addEventListener('submit', event => submitConnect(event, $('join'), $('join-error'), () =>
+  unseal(received, $('join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''))));
+$('join-cancel').addEventListener('click', () => $('join').close());
 
 /* Moving between the two screens (the phone's back button works too) */
 let cameFromHome = false;
@@ -1000,7 +1117,7 @@ function draw() {
   $('tip').hidden = true;
   onStats() ? drawStats() : drawHome();
 }
-addEventListener('hashchange', () => { if (!onStats()) cameFromHome = false; draw(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { checkLink(); if (!onStats()) cameFromHome = false; draw(); scrollTo(0, 0); });
 
 let width = innerWidth;
 addEventListener('resize', () => {
@@ -1016,7 +1133,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (unsaved()) sync(); }
   else if (unsaved() || Date.now() - lastCheck > 60000) sync(true);
 });
-setInterval(() => { checkDay(); if (problem) sync(true); }, 30000);
+// While the app is open, fetch what other devices changed about once a minute.
+setInterval(() => { checkDay(); if (problem || (!document.hidden && Date.now() - lastCheck > 55000)) sync(true); }, 30000);
 addEventListener('online', () => sync(true));
 // Keep a second open tab in step.
 addEventListener('storage', event => { if (!event.key?.startsWith(KEY) || $('dialog').open) return;
@@ -1033,6 +1151,7 @@ draw();
 // restores them from GitHub instead of taking them for deleted.
 if (!intact) setBase(null);
 drawBackup();
+checkLink();
 sync(true);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
