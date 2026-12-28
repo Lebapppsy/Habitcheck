@@ -51,7 +51,12 @@ button { border: 0; cursor: pointer; touch-action: manipulation; }
 svg { display: block; }
 
 /* Habits screen */
-#today { margin: 6px 0 22px; color: var(--soft); }
+#today { margin: 6px 0 0; color: var(--soft); }
+#backup-status { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; padding: 0; background: none; color: var(--soft); font-size: 14px; }
+#backup-status i { width: 10px; height: 10px; border-radius: 50%; background: var(--trend); }
+#backup-status.busy i { background: var(--soft); }
+#backup-status.bad i { background: var(--no); }
+#backup-status.bad { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 #habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px; }
 .habit {
   display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
@@ -149,6 +154,15 @@ th:first-child, td:first-child { text-align: left; }
 }
 #toast button { min-height: 40px; padding: 0 14px; border-radius: 10px; background: none; font-weight: 700; }
 dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 20px; background: var(--bg); color: var(--ink); margin-top: 18vh; }
+dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+#backup { margin-top: auto; }
+#backup a { color: var(--link); }
+#backup ol { margin: 14px 0; padding-left: 22px; }
+#backup li { margin-bottom: 8px; }
+#backup h2 { margin-bottom: 8px; }
+#backup-problem { margin-top: 12px; }
+#backup-error { min-height: 22px; margin-top: 8px; font-size: 14px; }
+#disconnect { width: 100%; margin-top: 10px; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog label { display: block; margin: 16px 0 6px; font-weight: 600; }
 dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid var(--soft); border-radius: 12px; background: var(--bg); }
@@ -162,6 +176,7 @@ dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid v
 <main id="home">
   <h1 id="date"></h1>
   <p id="today"></p>
+  <button id="backup-status"><i aria-hidden="true"></i><span></span></button>
   <div id="habits"></div>
 </main>
 <nav id="bar"><div>
@@ -182,6 +197,29 @@ dialog input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid v
     </div>
     <button type="button" class="btn" id="remove">Delete habit</button>
   </form>
+</dialog>
+<dialog id="backup" aria-labelledby="backup-title">
+  <h2 id="backup-title">Backup to GitHub</h2>
+  <form id="setup">
+    <p class="soft">Saves every change to a private repository that only you can see. You set this up once on each device.</p>
+    <ol>
+      <li><a href="https://github.com/new?name=habitcheck-data&amp;visibility=private" target="_blank" rel="noopener">Create a private repository</a> named habitcheck-data. Skip this if you already have it.</li>
+      <li><a href="https://github.com/settings/personal-access-tokens/new?name=Habitcheck&amp;description=Saves+my+habits&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">Create a token</a>. Under "Repository access", choose "Only select repositories" and pick habitcheck-data.</li>
+      <li>Paste the token here. It stays on this device and is only sent to GitHub.</li>
+    </ol>
+    <label for="repo">Repository</label>
+    <input id="repo" placeholder="owner/habitcheck-data" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <label for="token">Token</label>
+    <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
+    <p id="backup-error" role="alert"></p>
+    <div class="actions"><button type="button" class="btn" id="backup-cancel">Cancel</button><button class="btn main" id="connect">Connect</button></div>
+  </form>
+  <div id="connected">
+    <p class="soft" id="backup-where"></p>
+    <p id="backup-problem"></p>
+    <div class="actions"><button class="btn" id="backup-close">Close</button><button class="btn main" id="backup-retry">Save now</button></div>
+    <button class="btn" id="disconnect">Disconnect</button>
+  </div>
 </dialog>
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
@@ -210,25 +248,34 @@ const shortDate = day => show(day, { month: 'short', day: 'numeric' });
    - addYes / addNo: the difference made by editing the totals by hand */
 let habits = [];
 let drawnDay = today();
+let intact = false; // False when nothing readable was stored here.
 
 function load() {
   let text = null;
   try {
     text = localStorage.getItem(KEY);
+    intact = text !== null;
     habits = text ? JSON.parse(text).habits.map(h => ({ ...h, yes: new Set(h.yes) })) : [];
   } catch {
+    intact = false;
     habits = [];
     // Never overwrite data that could not be read: keep a copy first.
     if (text) try { localStorage.setItem(`${KEY}-unreadable-${Date.now()}`, text); } catch {}
   }
 }
 
-function save() {
+function saveHere() {
   try {
     localStorage.setItem(KEY, JSON.stringify({ version: 1, habits: habits.map(h => ({ ...h, yes: [...h.yes] })) }));
+    return true;
   } catch {
     toast('Could not save. This browser is blocking storage or is full.');
+    return false;
   }
+}
+function save() {
+  saveHere();
+  later(1500);
 }
 
 /* Today only counts as a no once the day is over. */
@@ -608,6 +655,229 @@ $('stats').addEventListener('change', event => {
   if (f) f.input.value = totals(f.h)[f.kind];
 });
 
+/* Backup to a private GitHub repository. Every change is saved here first, so
+   the app stays instant, and then sent as a commit to habits.json. Nothing is
+   ever overwritten blindly: when GitHub holds something this device has not
+   seen, the two are merged. Older versions stay in the repository's history. */
+const FILE = 'habits.json';
+const store = {
+  get: key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  set: (key, value) => { try { value ? localStorage.setItem(key, JSON.stringify(value)) : localStorage.removeItem(key); return true; } catch { return false; } },
+};
+let account = store.get(`${KEY}-github`); // { repo, token }
+let base = store.get(`${KEY}-synced`);    // { sha, text }: what GitHub held when we last matched it
+let problem = '', offline = false;
+let syncing = false, waiting = null, lastCheck = 0;
+
+/* The backup file groups the yes days by month, so it is readable without the app. */
+function serialize(list) {
+  return JSON.stringify({ version: 1, habits: list.map(h => {
+    const yes = {};
+    for (const day of [...h.yes].sort((a, b) => a - b)) {
+      const date = iso(day), month = date.slice(0, 7);
+      yes[month] = (yes[month] ? yes[month] + ' ' : '') + Number(date.slice(8));
+    }
+    return { id: h.id, name: h.name, start: iso(h.start), addYes: h.addYes || 0, addNo: h.addNo || 0, yes };
+  }) }, null, 1) + '\n';
+}
+function parse(text) {
+  const day = date => {
+    const n = Date.parse(date + 'T00:00:00Z') / DAY;
+    if (!Number.isInteger(n)) throw Error('bad date');
+    return n;
+  };
+  return JSON.parse(text).habits.map(h => ({
+    id: String(h.id), name: String(h.name), start: day(h.start), addYes: Number(h.addYes) || 0, addNo: Number(h.addNo) || 0,
+    yes: new Set(Object.entries(h.yes).flatMap(([month, days]) => days.split(' ').map(d => day(`${month}-${d.padStart(2, '0')}`)))),
+  }));
+}
+
+/* Combines this device's habits with GitHub's. `before` is the last version both
+   agreed on; without one (a new or wiped device) nothing is treated as deleted. */
+function merge(before, mine, theirs) {
+  const byId = (list, id) => list.find(h => h.id === id);
+  const same = (a, b) => serialize([a]) === serialize([b]);
+  const used = new Set(), result = [];
+  for (const t of theirs) {
+    const b = byId(before, t.id);
+    const m = byId(mine, t.id) || mine.find(h => !byId(before, h.id) && !byId(theirs, h.id) && !used.has(h) && h.name.toLowerCase() === t.name.toLowerCase());
+    if (!m) {
+      if (!b || !same(b, t)) result.push(t); // Otherwise it was deleted on this device.
+      continue;
+    }
+    used.add(m);
+    if (b) {
+      const h = { ...t, yes: new Set(t.yes) };
+      for (const field of ['name', 'start', 'addYes', 'addNo']) if (m[field] !== b[field]) h[field] = m[field];
+      for (const d of m.yes) if (!b.yes.has(d)) h.yes.add(d);
+      for (const d of b.yes) if (!m.yes.has(d)) h.yes.delete(d);
+      result.push(h);
+    } else {
+      result.push({ ...t, start: Math.min(m.start, t.start), addYes: m.addYes || t.addYes, addNo: m.addNo || t.addNo, yes: new Set([...t.yes, ...m.yes]) });
+    }
+  }
+  for (const m of mine) {
+    if (used.has(m)) continue;
+    const b = byId(before, m.id);
+    if (!b || !same(b, m)) result.push(m); // Otherwise it was deleted on another device.
+  }
+  return result;
+}
+
+async function github(path, options = {}, who = account) {
+  let response;
+  try {
+    response = await fetch(`https://api.github.com/repos/${who.repo}${path}`, {
+      cache: 'no-store', ...options,
+      headers: { Authorization: `Bearer ${who.token}`, Accept: 'application/vnd.github+json', ...options.headers },
+    });
+  } catch {
+    throw Object.assign(Error('No connection. Your changes are safe on this device and will be sent later.'), { offline: true });
+  }
+  if (response.status === 401) throw Error('GitHub did not accept the token. It may have expired. Create a new one and connect again.');
+  if (response.status === 403 || response.status === 429) throw Error('GitHub refused the request. Check that the token can read and write "Contents", or wait a few minutes.');
+  return response;
+}
+
+async function readRemote() {
+  const response = await github(`/contents/${FILE}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw Error(`GitHub answered with error ${response.status}. Trying again soon.`);
+  const { content, sha } = await response.json();
+  const text = new TextDecoder().decode(Uint8Array.from(atob(content), c => c.charCodeAt(0)));
+  try { return { sha, text, habits: parse(text) }; }
+  catch { throw Error(`${FILE} on GitHub cannot be read, so it was left alone. Restore an older version from its history.`); }
+}
+
+function writeRemote(text) {
+  let bytes = '';
+  for (const b of new TextEncoder().encode(text)) bytes += String.fromCharCode(b);
+  const body = JSON.stringify({ message: `Update habits, ${iso(today())} ${new Date().toTimeString().slice(0, 5)}`, content: btoa(bytes), sha: base?.sha });
+  // keepalive lets a small save finish even when the app is closed right away.
+  return github(`/contents/${FILE}`, { method: 'PUT', body, keepalive: body.length < 60000 });
+}
+
+const setBase = value => store.set(`${KEY}-synced`, base = value);
+const unsaved = () => !base || serialize(habits) !== base.text;
+
+async function sync(check) {
+  if (!account) return;
+  if (syncing || document.querySelector('dialog[open]')) return later(1500, check);
+  clearTimeout(waiting);
+  syncing = true;
+  drawBackup();
+  const who = account;
+  try {
+    let look = check || !base;
+    for (let tries = 0; tries < 5; tries++) {
+      if (look) {
+        const remote = await readRemote();
+        if (who !== account) return;
+        if (document.querySelector('dialog[open]')) { later(1500, true); return; }
+        if (!remote) setBase({ text: '' });
+        else if (remote.sha !== base?.sha) {
+          let before = [];
+          try { before = base?.text ? parse(base.text) : []; } catch {}
+          habits = merge(before, habits, remote.habits);
+          if (!saveHere()) throw Error('This browser could not store the habits from GitHub.');
+          setBase({ sha: remote.sha, text: remote.text });
+          if (!document.activeElement?.matches('.count input')) draw();
+        }
+        lastCheck = Date.now();
+        look = false;
+      }
+      const text = serialize(habits);
+      if (text === base.text) break;
+      const response = await writeRemote(text);
+      if (who !== account) return;
+      if (response.ok) setBase({ sha: (await response.json()).content.sha, text });
+      else if (response.status === 409 || response.status === 422) look = true; // GitHub has something newer.
+      else if (response.status === 404) throw Error('GitHub cannot find the repository, or the token cannot write to it.');
+      else throw Error(`GitHub answered with error ${response.status}. Trying again soon.`);
+    }
+    problem = '';
+    offline = false;
+    if (unsaved()) later(1500);
+  } catch (error) {
+    if (who === account) { problem = error.message; offline = !!error.offline; }
+  } finally {
+    syncing = false;
+    drawBackup();
+  }
+}
+
+function later(delay, check) {
+  if (!account) return;
+  clearTimeout(waiting);
+  waiting = setTimeout(() => sync(check), delay);
+  drawBackup();
+}
+
+function drawBackup() {
+  const state = !account ? 'Not backed up. Set up backup' : offline ? 'Offline. Will save to GitHub later' : problem ? 'Backup needs attention' : syncing || unsaved() ? 'Saving to GitHub...' : 'Saved to GitHub';
+  const kind = !account || (problem && !offline) ? 'bad' : offline || syncing || unsaved() ? 'busy' : 'good';
+  const button = $('backup-status');
+  button.className = kind;
+  if (button.lastElementChild.textContent !== state) button.lastElementChild.textContent = state;
+  $('setup').hidden = !!account;
+  $('connected').hidden = !account;
+  if (account) {
+    $('backup-where').innerHTML = `Every change is saved to <a href="https://github.com/${esc(account.repo)}/commits" target="_blank" rel="noopener">${esc(account.repo)}</a>, where each older version is kept too.`;
+    $('backup-problem').textContent = problem || (unsaved() ? 'Saving...' : 'Everything is saved.');
+  }
+}
+
+$('backup-status').addEventListener('click', () => {
+  $('backup-error').textContent = '';
+  // On GitHub Pages the address already says whose repository it is.
+  const owner = location.hostname.match(/^(.+)\.github\.io$/)?.[1];
+  if (!$('repo').value && owner) $('repo').value = `${owner}/habitcheck-data`;
+  drawBackup();
+  $('backup').showModal();
+});
+$('backup-close').addEventListener('click', () => $('backup').close());
+$('backup-cancel').addEventListener('click', () => $('backup').close());
+$('backup-retry').addEventListener('click', () => { $('backup').close(); sync(true); });
+$('disconnect').addEventListener('click', () => {
+  account = null;
+  problem = '';
+  offline = false;
+  store.set(`${KEY}-github`, null);
+  setBase(null);
+  $('backup').close();
+  drawBackup();
+  toast('Backup is off. What is already on GitHub stays there.');
+});
+
+$('setup').addEventListener('submit', async event => {
+  event.preventDefault();
+  const fail = text => $('backup-error').textContent = text;
+  const repo = $('repo').value.trim().replace(/^https:\/\/github\.com\//i, '').replace(/(\.git)?\/*$/, '');
+  const token = $('token').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail('Type the repository as owner/name.');
+  if (!/^[\w-]+$/.test(token)) return fail('Paste the token from GitHub.');
+  const who = { repo, token };
+  $('connect').disabled = true;
+  fail('Connecting...');
+  try {
+    const response = await github('', {}, who);
+    if (response.status === 404) throw Error('GitHub cannot find this repository. Check the name, and that the token is allowed to use it.');
+    if (!response.ok) throw Error(`GitHub answered with error ${response.status}. Try again.`);
+    if (!(await response.json()).private) throw Error('This repository is public, so anyone could read your habits. Use a private one.');
+    if (!store.set(`${KEY}-github`, who)) throw Error('This browser is blocking storage, so the connection cannot be remembered.');
+    account = who;
+    problem = '';
+    setBase(null);
+    $('token').value = '';
+    $('backup').close();
+    sync(true);
+  } catch (error) {
+    fail(error.offline ? 'No connection. Try again when you are online.' : error.message);
+  } finally {
+    $('connect').disabled = false;
+  }
+});
+
 /* Moving between the two screens (the phone's back button works too) */
 let cameFromHome = false;
 $('open-stats').addEventListener('click', () => { cameFromHome = true; location.hash = 'stats'; });
@@ -630,13 +900,29 @@ addEventListener('resize', () => {
 
 // Start a fresh day at midnight, or when coming back to the app the next morning.
 const checkDay = () => { if (!document.hidden && !$('dialog').open && today() !== drawnDay) draw(); };
-document.addEventListener('visibilitychange', checkDay);
-setInterval(checkDay, 30000);
+document.addEventListener('visibilitychange', () => {
+  checkDay();
+  if (document.hidden) { if (unsaved()) sync(); }
+  else if (unsaved() || Date.now() - lastCheck > 60000) sync(true);
+});
+setInterval(() => { checkDay(); if (problem) sync(true); }, 30000);
+addEventListener('online', () => sync(true));
 // Keep a second open tab in step.
-addEventListener('storage', event => { if (event.key === KEY && !$('dialog').open) { load(); draw(); } });
+addEventListener('storage', event => { if (!event.key?.startsWith(KEY) || $('dialog').open) return;
+  account = store.get(`${KEY}-github`);
+  base = store.get(`${KEY}-synced`);
+  load();
+  draw();
+  drawBackup();
+ });
 
 load();
 draw();
+// If this device lost its habits, forget the last match too, so that the merge
+// restores them from GitHub instead of taking them for deleted.
+if (!intact) setBase(null);
+drawBackup();
+sync(true);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
