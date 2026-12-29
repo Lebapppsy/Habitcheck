@@ -1,8 +1,13 @@
 <resources>
     <string name="app_name">Habitcheck</string>
     <string name="connect_label">Connect Habitcheck</string>
-    <string name="widget_name">Today\'s habits</string>
-    <string name="widget_description">Tap a habit to answer yes or no for today</string>
+    <string name="widget_name">All habits (one row)</string>
+    <string name="widget_one_name">One habit (1x1)</string>
+    <string name="widget_description">All your habits side by side. Tap one to answer yes or no for today.</string>
+    <string name="widget_one_description">A single button for the habit you choose. Tap it to answer yes or no for today.</string>
+    <string name="choose_habit">Choose a habit</string>
+    <string name="no_habits">No habits yet</string>
+    <string name="open_app">Open Habitcheck to add or connect them</string>
     <string name="widget_empty">Tap to set up your habits</string>
     <string name="widget_warning">The backup needs attention. Open Habitcheck.</string>
     <string name="answer_yes">%1$s: yes today</string>
