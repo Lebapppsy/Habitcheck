@@ -16,6 +16,8 @@ class App : Application() {
         store = Store(this)
         sync = Sync(store)
         SyncService.regularly(this)
+        // Planned again at every start, in case the phone dropped it.
+        ClockReceiver.atMidnight(this)
     }
 
     /** Shows the current habits everywhere: on the widgets and in the open app. */

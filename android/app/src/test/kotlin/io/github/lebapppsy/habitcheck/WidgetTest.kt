@@ -2,6 +2,7 @@ package io.github.lebapppsy.habitcheck
 
 import android.appwidget.AppWidgetManager
 import android.app.Activity
+import android.app.AlarmManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -28,6 +29,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -154,5 +157,19 @@ class WidgetTest {
         fill()
         val intent = Intent(context, ChooseHabitActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 999)
         assertEquals(true, Robolectric.buildActivity(ChooseHabitActivity::class.java, intent).setup().get().isFinishing)
+    }
+
+    @Test
+    fun `both widgets show a new day as unanswered, and the next midnight is planned exactly`() {
+        store.commit(store.text, Habits.serialize(listOf(Habit("a", "Fajr", now - 5, yes = setOf(now - 1)))))
+        val id = placeOne()
+        HabitWidgetProvider.choose(context, id, "a")
+        assertEquals("Fajr: no today", one(id).contentDescription)
+        assertEquals(listOf("no today"), widget(380, 84).answers())
+        ClockReceiver().onReceive(context, Intent())
+        val alarm = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.single()
+        assertEquals(LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(), alarm.triggerAtMs)
+        assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
+        assertEquals(true, alarm.isAllowWhileIdle)
     }
 }

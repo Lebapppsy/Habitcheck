@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -167,8 +168,12 @@ class ClockReceiver : BroadcastReceiver() {
         fun atMidnight(context: Context) {
             val next = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val intent = PendingIntent.getBroadcast(context, 0, Intent(context, ClockReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
-            // Within ten minutes, and without waking the phone: a sleeping one is updated as soon as it wakes up.
-            context.getSystemService(AlarmManager::class.java).setWindow(AlarmManager.RTC, next + 1000, 10 * 60_000L, intent)
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            // This wakes the phone for a moment once a night. Anything gentler can be
+            // put off by hours while it sleeps, and the widgets then show yesterday.
+            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
+            else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, intent)
         }
     }
 }

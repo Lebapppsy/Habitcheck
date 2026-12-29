@@ -85,6 +85,11 @@ class MainActivity : Activity() {
         if (page.canGoBack()) page.goBack() else super.onBackPressed()
     }
 
+    override fun onStart() {
+        super.onStart()
+        WidgetProvider.refresh(this)
+    }
+
     override fun onStop() {
         super.onStop()
         // Closing the app must not lose a save that has not been sent yet.
