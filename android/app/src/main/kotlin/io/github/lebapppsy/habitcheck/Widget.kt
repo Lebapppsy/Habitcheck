@@ -147,6 +147,7 @@ class TapReceiver : BroadcastReceiver() {
         val now = today()
         // The widget still showed yesterday: show the new day instead of guessing.
         val current = intent.getLongExtra(DAY, -1) == now
+        if (!current) WidgetProvider.refresh(context)
         val saved = current && runCatching { context.app.store.toggle(id, now) }.isSuccess
         context.app.changed()
         if (saved) SyncService.soon(context)
@@ -161,6 +162,7 @@ class TapReceiver : BroadcastReceiver() {
 class ClockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         atMidnight(context)
+        WidgetProvider.refresh(context)
         context.app.changed()
     }
 

@@ -87,11 +87,16 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        page.onResume()
+        page.resumeTimers()
         WidgetProvider.refresh(this)
     }
 
     override fun onStop() {
         super.onStop()
+        // The page checks for changes every minute, which must stop when nobody looks at it.
+        page.onPause()
+        page.pauseTimers()
         // Closing the app must not lose a save that has not been sent yet.
         if (app.store.account != null && app.store.unsaved) SyncService.soon(this)
     }
