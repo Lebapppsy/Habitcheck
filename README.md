@@ -3,7 +3,7 @@
 A fast yes/no habit tracker. Tap a habit when you do it: green is yes, red is no.
 
 - **Past days:** use the arrows beside the date to go back and correct a day you missed.
-- **Statistics:** yes and no totals (tap the right side to add one, the left side to take one away, the pencil to type), timelines from a week to all time, and the habits that tend to happen on the same days.
+- **Statistics:** yes and no totals (tap the right side to add one, the left side to take one away, the pencil to type; a yes added this way takes one off the no's, and one taken away puts it back), timelines from a week to all time, and the habits that tend to happen on the same days.
 - **Export:** one CSV with a row per habit: its totals, then a Yes or No for each day.
 - **Backup:** optional. Every change can be saved to a private GitHub repository of yours. Without it, clearing the browser's site data deletes your habits.
 
