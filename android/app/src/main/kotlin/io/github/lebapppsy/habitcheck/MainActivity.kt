@@ -90,6 +90,7 @@ class MainActivity : Activity() {
         page.onResume()
         page.resumeTimers()
         WidgetProvider.refresh(this)
+        tell("phone-change") // It may be another day than when the page was last seen.
     }
 
     override fun onStop() {
