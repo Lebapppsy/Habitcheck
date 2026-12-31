@@ -21,6 +21,7 @@ There is also an [Android app](android/README.md) with a Home screen widget. It 
 ## How counting works
 
 - A habit is tracked from the day you add it. Each finished day without a yes is a no. Today becomes a no only when the day is over.
+- Below the numbers in Statistics, one line per habit says whether it was done yesterday and what that added.
 - Editing a total stores the difference and leaves the day-by-day history, and so the graphs, unchanged.
 - Links between habits use the phi coefficient (Pearson's correlation for yes/no data) over finished days both habits were tracked, from 7 days on. Only positive ones are shown.
 

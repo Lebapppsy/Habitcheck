@@ -174,6 +174,15 @@ section > .soft { margin-top: 4px; }
 .strip { margin-bottom: 16px; }
 .strip > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
 .strip .soft { flex: none; }
+#yesterday { margin-top: 22px; font-size: 13px; color: var(--soft); }
+#yesterday h3 { font-size: 13px; }
+#yesterday ul { list-style: none; margin: 6px 0; padding: 0; }
+#yesterday li { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 8px; padding: 3px 0; }
+#yesterday b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+#yesterday li span:first-of-type::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--line); }
+#yesterday .yes span:first-of-type::before { background: var(--yes); }
+#yesterday .no span:first-of-type::before { background: var(--no); }
+#yesterday button { padding: 8px 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
 details { margin-top: 20px; }
 summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 14px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -477,7 +486,10 @@ $('habits').addEventListener('click', event => {
   const button = event.target.closest('.habit');
   if (!button) return;
   // The day changed while the app was open: show the new day instead of guessing.
-  if (today() !== drawnDay) return drawHome();
+  if (today() !== drawnDay) {
+    drawHome();
+    return toast('A new day has started. Tap again to answer for today.');
+  }
   const h = habits.find(h => h.id === button.dataset.id);
   const yes = !h.yes.has(viewDay);
   if (yes) h.yes.add(viewDay);
@@ -498,6 +510,7 @@ $('to-today').addEventListener('click', () => goTo(today()));
 
 /* Add, rename and delete */
 let editing = null;
+let shownTotals; // What the dialog opened with, so that only typed changes count.
 let picked = ''; // The picture chosen by hand; until then it follows the name.
 
 $('looks').innerHTML = Object.keys(ICONS).map(name => `<label><input type="radio" name="look" value="${name}" aria-label="${name}">${picture(name)}</label>`).join('');
@@ -518,9 +531,9 @@ function openDialog(h) {
   picked = h?.icon || '';
   showLook();
   if (h) {
-    const t = totals(h);
-    $('exact-yes').value = t.yes;
-    $('exact-no').value = t.no;
+    shownTotals = totals(h);
+    $('exact-yes').value = shownTotals.yes;
+    $('exact-no').value = shownTotals.no;
   }
   $('dialog').showModal();
   // When editing, keep the keyboard closed so that everything stays in view.
@@ -536,7 +549,7 @@ $('form').addEventListener('submit', event => {
   if (editing) {
     const exact = { yes: $('exact-yes').value, no: $('exact-no').value };
     if (!Object.values(exact).every(v => /^\d{1,5}$/.test(v))) return $('error').textContent = 'The totals must be whole numbers from 0 to 99999.';
-    for (const kind of ['yes', 'no']) if (Number(exact[kind]) !== totals(editing)[kind]) setTotal(editing, kind, Number(exact[kind]));
+    for (const kind of ['yes', 'no']) if (Number(exact[kind]) !== shownTotals[kind]) setTotal(editing, kind, Number(exact[kind]));
     editing.name = name;
     if (picked) editing.icon = picked;
   } else {
@@ -604,6 +617,7 @@ function drawStats() {
         <div class="name">${picture(iconOf(h), h.name)}<h3>${esc(h.name)}</h3><button class="icon" data-edit="${esc(h.id)}" aria-label="Edit ${esc(h.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button></div>
         <div class="counts">${counter(h, 'yes')}${counter(h, 'no')}</div>
       </div>`).join('')}
+      <div id="yesterday"></div>
     </section>
     <section>
       <h2>Timeline</h2>
@@ -625,6 +639,19 @@ function drawSums() {
   const all = habits.map(totals);
   $('sum-yes').textContent = all.reduce((n, t) => n + t.yes, 0).toLocaleString();
   $('sum-no').textContent = all.reduce((n, t) => n + t.no, 0).toLocaleString();
+  drawYesterday();
+}
+
+/* Explains what the start of today did to the totals. */
+function drawYesterday() {
+  const day = today() - 1;
+  const rows = habits.map(h => {
+    if (h.start > day) return `<li><b>${esc(h.name)}</b><span>added today</span><span></span></li>`;
+    const kind = h.yes.has(day) ? 'yes' : 'no';
+    return `<li class="${kind}"><b>${esc(h.name)}</b><span>${kind === 'yes' ? 'done' : 'not done'}</span><span>${kind} +1, now ${totals(h)[kind].toLocaleString()}</span></li>`;
+  });
+  $('yesterday').innerHTML = `<h3>Yesterday, ${show(day, { weekday: 'short', month: 'short', day: 'numeric' })}</h3><ul>${rows.join('')}</ul>
+    ${habits.some(h => h.start <= day) ? '<button id="fix-yesterday">Not right? Change yesterday</button>' : ''}`;
 }
 
 /* Splits the chosen range into days, weeks or months, whichever stays readable. */
@@ -817,7 +844,10 @@ function exportCsv() {
 $('stats').addEventListener('click', event => {
   const b = event.target.closest('button');
   if (!b) return;
-  if (b.id === 'back') cameFromHome ? history.back() : location.hash = '';
+  // The day changed while this was open: show the new totals instead of changing old ones.
+  if (today() !== drawnDay) return draw();
+  if (b.id === 'fix-yesterday') { viewDay = today() - 1; cameFromHome ? history.back() : location.hash = ''; }
+  else if (b.id === 'back') cameFromHome ? history.back() : location.hash = '';
   else if (b.id === 'export') exportCsv();
   else if (b.id === 'more') { allPairs = true; drawPairs(); }
   else if (b.dataset.edit) openDialog(habits.find(h => h.id === b.dataset.edit));
@@ -1180,8 +1210,15 @@ addEventListener('resize', () => {
 
 // Start a fresh day at midnight, or when coming back to the app the next morning.
 const checkDay = () => { if (!document.hidden && !$('dialog').open && today() !== drawnDay) draw(); };
+let hiddenAt = Infinity;
 document.addEventListener('visibilitychange', () => {
   checkDay();
+  if (document.hidden) hiddenAt = Date.now();
+  else if (Date.now() - hiddenAt > 60000 && viewDay !== today() && !$('dialog').open) {
+    // Coming back later always shows today, so that a tap cannot land on an older day by accident.
+    viewDay = today();
+    draw();
+  }
   if (document.hidden) { if (unsaved()) sync(); }
   else if (unsaved() || Date.now() - lastCheck > 60000) sync(true);
 });
@@ -1202,6 +1239,7 @@ if (phone) {
   // saving it combines both.
   addEventListener('phone-change', () => {
     if (!document.querySelector('dialog[open]') && phone.read() !== seen) { load(); draw(); }
+    checkDay();
     drawBackup();
   });
   addEventListener('phone-connected', event => phoneAnswered?.(event.detail));
